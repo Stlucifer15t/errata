@@ -146,11 +146,14 @@ async function main() {
   }
 
   if (args.has('--apk')) {
-    console.info('[android] gradle assembleDebug')
+    const release = args.has('--release')
+    console.info(`[android] gradle assemble${release ? 'Release' : 'Debug'}`)
     const gradleCommand = process.platform === 'win32' ? join(REPO_ROOT, 'android', 'gradlew.bat') : 'bash'
-    const gradleArgs = process.platform === 'win32' ? ['assembleDebug'] : ['gradlew', 'assembleDebug']
+    const gradleArgs = process.platform === 'win32'
+      ? [release ? 'assembleRelease' : 'assembleDebug']
+      : ['gradlew', release ? 'assembleRelease' : 'assembleDebug']
     run(gradleCommand, gradleArgs, { cwd: join(REPO_ROOT, 'android') })
-    console.info('[android] APK: android/app/build/outputs/apk/debug/app-debug.apk')
+    console.info(`[android] APK: android/app/build/outputs/apk/${release ? 'release/app-release.apk' : 'debug/app-debug.apk'}`)
   }
 }
 

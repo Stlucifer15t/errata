@@ -17,6 +17,7 @@ import { CustomCssStyles } from '@/components/settings/CustomCssPanel'
 import { useCustomCss } from '@/lib/theme'
 import { useFullscreen } from '@/lib/theme'
 import { setNativeFullscreen } from '@/lib/download'
+import { UpdateNotificationBridge } from '@/components/UpdateNotifier'
 import { InteractionSoundsController } from '@/lib/interaction-sounds'
 import appCss from '../styles.css?url'
 
@@ -129,6 +130,7 @@ function RootComponent() {
         <TooltipProvider>
           <ConfirmProvider>
             <HelpProvider>
+              <UpdateNotificationBridge />
               <Outlet />
               <HelpPanel />
               <TtsPlayerBar />

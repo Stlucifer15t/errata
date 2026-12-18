@@ -28,3 +28,6 @@ build/icon.png
 
 # Android shell: generated web dir (assembled by scripts/build-android.mjs)
 mobile/www/
+
+# Local APK artifacts
+build/*.apk

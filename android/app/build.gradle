@@ -1,5 +1,16 @@
 apply plugin: 'com.android.application'
 
+// App version comes from the repo's package.json so the Android build never
+// drifts from the release tag (web bundle, About panel and APK agree).
+def errataPkg = new groovy.json.JsonSlurper().parse(file('../../package.json'))
+// versionCode derived from the semantic version (major*1e6 + minor*1e3 +
+// patch) so it strictly increases with every version bump, which Android
+// requires to install an APK over the previous one.
+def errataVersionMatch = (errataPkg.version =~ /^(\d+)\.(\d+)\.(\d+)/)
+def errataVersionCode = errataVersionMatch.matches()
+    ? (errataVersionMatch.group(1) as int) * 1_000_000 + (errataVersionMatch.group(2) as int) * 1_000 + (errataVersionMatch.group(3) as int)
+    : 1
+
 android {
     namespace = "com.tealios.errata"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +18,8 @@ android {
         applicationId "com.tealios.errata"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
-            versionName "1.12.0"
+        versionCode errataVersionCode
+        versionName errataPkg.version
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -17,8 +28,12 @@ android {
         }
     }
     buildTypes {
+        // Release APKs are signed with the same committed debug key as debug
+        // builds: the app is distributed by sideloading, and a shared signature
+        // means every build installs over the previous one without wiping data.
         release {
             minifyEnabled false
+            signingConfig signingConfigs.debug
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
         // Debug builds are signed with the repo's fixed keystore so successive

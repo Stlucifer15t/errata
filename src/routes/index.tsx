@@ -36,6 +36,7 @@ import { GeneratedCover } from '@/components/GeneratedCover'
 import { useTheme, useFullscreen } from '@/lib/theme'
 import { useInteractionSounds } from '@/lib/interaction-sounds'
 import { hasNativeFullscreen } from '@/lib/download'
+import { UpdateBanner } from '@/components/UpdateNotifier'
 import { ProviderList, ProviderPanel } from '@/components/settings/ProviderManager'
 import { PersonaSection } from '@/components/sidebar/SettingsPanel'
 import { GlobalFragmentsPanel } from '@/components/settings/GlobalFragmentsPanel'
@@ -409,6 +410,7 @@ function StoryListPage() {
 
   return (
     <div className="min-h-screen bg-background p-safe" data-component-id="stories-page">
+      <UpdateBanner />
       {/* Header */}
       <header className="border-b border-border/50" data-component-id="stories-header">
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-3 px-4 sm:px-8 py-4 sm:py-6">

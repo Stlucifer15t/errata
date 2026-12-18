@@ -1,0 +1,86 @@
+name: Android Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release-apk:
+    name: Build release APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+
+      - name: Install Android build tools
+        run: |
+          sdkmanager \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1"
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install JavaScript dependencies
+        run: bun install
+
+      - name: Build release APK
+        shell: bash
+        run: |
+          set +e
+          bun scripts/build-android.mjs --apk --release 2>&1 | tee /tmp/android-release.log
+          build_status=${PIPESTATUS[0]}
+          set -e
+
+          if (( build_status != 0 )); then
+            while IFS= read -r line; do
+              [[ -z "$line" ]] && continue
+              line="${line//%/%25}"
+              line="${line//$'\r'/%0D}"
+              printf '::error title=Android release build log::%s\n' "${line:0:1000}"
+            done < <(tail -n 8 /tmp/android-release.log | sed -E 's/\x1B\[[0-9;]*[A-Za-z]//g')
+          fi
+          exit "$build_status"
+
+      - name: Upload release APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: errata-android-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach APK to the GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" > /dev/null 2>&1 \
+            || gh release create "$TAG" --title "Errata $TAG" --generate-notes
+          gh release upload "$TAG" \
+            android/app/build/outputs/apk/release/app-release.apk#errata-android-release.apk \
+            --clobber

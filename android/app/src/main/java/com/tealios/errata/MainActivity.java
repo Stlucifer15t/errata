@@ -35,6 +35,16 @@ public class MainActivity extends BridgeActivity {
             webView.addJavascriptInterface(new ErrataNative(this), "ErrataNative");
             installWebSpeech(webView);
         }
+        requestNotificationPermission();
+    }
+
+    /** Android 13+ needs a runtime grant before notifications can be posted. */
+    private void requestNotificationPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= 33
+            && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, 1);
+        }
     }
 
     /**
