@@ -36,7 +36,7 @@ export async function compileAgentContext(
 
   // 3. Compile blocks → messages
   let messages = compileBlocks(blocks)
-  messages = await expandMessagesFragmentTags(messages, dataDir, storyId)
+  messages = await expandMessagesFragmentTags(messages, dataDir, storyId, blockContext.macroVars)
 
   // 4. Filter tools
   const disabledTools = new Set(config.disabledTools ?? [])

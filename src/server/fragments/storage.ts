@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import type { Fragment, FragmentVersion, StoryMeta } from './schema'
 import { getContentRoot, initBranches } from './branches'
+import { syncGlobalFragment } from './global-fragments'
 import { createLogger } from '../logging'
 import { writeJsonAtomic } from '../fs-utils'
 
@@ -217,6 +218,8 @@ export async function updateFragment(
   const path = await fragmentPath(dataDir, storyId, fragment.id)
   requestLogger.info('Updating fragment', { path })
   await writeJson(path, normalized)
+  // If this fragment is shared globally, keep the pool copy in step with edits.
+  if (normalized) await syncGlobalFragment(dataDir, normalized)
 }
 
 export async function updateFragmentVersioned(

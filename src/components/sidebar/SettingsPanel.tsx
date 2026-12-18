@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type StoryMeta, type GlobalConfigSafe } from '@/lib/api'
-import { useTheme, useQuickSwitch, useCharacterMentions, useTimelineBar, useProseWidth, useUiFontSize, UI_FONT_SIZE_LABELS, useProseFontSize, PROSE_FONT_SIZE_LABELS, useFontPreferences, getActiveFont, FONT_CATALOGUE, loadFullFontCatalogue, useCustomCss, useWritingTransforms, useTransformContext, TRANSFORM_CONTEXT_LABELS, type TransformContext, type FontRole, type ProseWidth, type UiFontSize, type ProseFontSize } from '@/lib/theme'
+import { useTheme, useQuickSwitch, useCharacterMentions, useTimelineBar, useProseWidth, useUiFontSize, UI_FONT_SIZE_LABELS, useProseFontSize, PROSE_FONT_SIZE_LABELS, useFontPreferences, getActiveFont, FONT_CATALOGUE, loadFullFontCatalogue, useCustomCss, useWritingTransforms, useTransformContext, TRANSFORM_CONTEXT_LABELS, type TransformContext, type FontRole, type ProseWidth, type UiFontSize, type ProseFontSize, useFullscreen } from '@/lib/theme'
+import { hasNativeFullscreen } from '@/lib/download'
 import { Settings2, ChevronRight, ExternalLink, Eye, EyeOff, Puzzle, RotateCcw, CircleHelp, Code } from 'lucide-react'
 import { useHelp } from '@/hooks/use-help'
 import { CustomCssPanel } from '@/components/settings/CustomCssPanel'
+import { GlobalFragmentsPanel } from '@/components/settings/GlobalFragmentsPanel'
 import { TtsSettings } from '@/components/settings/TtsSettings'
 import { SharingPanel } from '@/components/settings/SharingPanel'
 import { ProseColorsControls } from '@/components/settings/ProseColorsPanel'
@@ -369,6 +371,66 @@ function ErrataNetSection() {
   )
 }
 
+export function PersonaSection({ globalConfig }: { globalConfig: GlobalConfigSafe | null }) {
+  const queryClient = useQueryClient()
+  const savedName = globalConfig?.persona?.name ?? ''
+  const savedDescription = globalConfig?.persona?.description ?? ''
+  const [name, setName] = useState(savedName)
+  const [description, setDescription] = useState(savedDescription)
+
+  useEffect(() => {
+    setName(savedName)
+    setDescription(savedDescription)
+  }, [savedName, savedDescription])
+
+  const mutation = useMutation({
+    mutationFn: (data: { name?: string; description?: string }) => api.config.updatePersona(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['global-config'] })
+    },
+  })
+
+  return (
+    <div className="space-y-2.5">
+      <div>
+        <p className="text-[0.625rem] uppercase tracking-[0.14em] text-muted-foreground">Persona</p>
+        <p className="text-[0.6875rem] text-muted-foreground mt-0.5 leading-snug">
+          Who you are in the story. Write <code className="font-mono">{'{{user}}'}</code> in fragments, prompts, or instructions and it is replaced with this name. Use <code className="font-mono">{'{{user_description}}'}</code> for the description.
+        </p>
+      </div>
+      <SettingsCard>
+        <div className="px-3 py-2.5">
+          <label className="text-[0.75rem] font-medium text-foreground/80 mb-1 block">Your name</label>
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => { if (name !== savedName) mutation.mutate({ name }) }}
+            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+            placeholder="e.g. Alex"
+            disabled={mutation.isPending}
+            className="w-full h-[30px] px-2 text-[0.75rem] bg-background border border-border/40 rounded-md focus:border-foreground/20 focus:outline-none placeholder:text-muted-foreground/50 disabled:opacity-60"
+          />
+        </div>
+        <div className="px-3 py-2.5">
+          <label className="text-[0.75rem] font-medium text-foreground/80 mb-1 block">
+            Description <span className="text-muted-foreground font-normal">(optional)</span>
+          </label>
+          <textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            onBlur={() => { if (description !== savedDescription) mutation.mutate({ description }) }}
+            placeholder="A short description of your persona"
+            rows={3}
+            disabled={mutation.isPending}
+            className="w-full px-2 py-1.5 text-[0.75rem] bg-background border border-border/40 rounded-md focus:border-foreground/20 focus:outline-none placeholder:text-muted-foreground/50 resize-y disabled:opacity-60"
+          />
+        </div>
+      </SettingsCard>
+    </div>
+  )
+}
+
 export function SettingsPanel({
   storyId,
   story,
@@ -415,6 +477,9 @@ export function SettingsPanel({
   const [quickSwitch, setQuickSwitch] = useQuickSwitch()
   const [characterMentions, setCharacterMentions] = useCharacterMentions()
   const [timelineBar, setTimelineBar] = useTimelineBar()
+  const [fullscreen, setFullscreen] = useFullscreen()
+  const [nativeFullscreen, setNativeFullscreen] = useState(false)
+  useEffect(() => { setNativeFullscreen(hasNativeFullscreen()) }, [])
   const [proseWidth, setProseWidth] = useProseWidth()
   const [uiFontSize, setUiFontSize] = useUiFontSize()
   const [proseFontSize, setProseFontSize] = useProseFontSize()
@@ -457,6 +522,11 @@ export function SettingsPanel({
               label="Toggle interaction sounds"
             />
           </SettingRow>
+          {nativeFullscreen && (
+            <SettingRow label="Fullscreen" description="Hide the status and navigation bars">
+              <Toggle checked={fullscreen} onChange={setFullscreen} label="Toggle fullscreen" />
+            </SettingRow>
+          )}
           <SettingRow label="UI size" description="Scale the entire interface">
             <SegmentedControl<UiFontSize>
               value={uiFontSize}
@@ -572,6 +642,18 @@ export function SettingsPanel({
 
       {/* Read aloud (TTS) */}
       <SettingsSection id="set-read-aloud" label="Read aloud" group="Interface"><TtsSettings /></SettingsSection>
+
+      {/* Persona (global: {{user}} macro) */}
+      <SettingsSection id="set-persona" label="Persona" group="Writing">
+        <SectionHeading label="Persona" />
+        <PersonaSection globalConfig={globalConfig ?? null} />
+      </SettingsSection>
+
+      {/* Global fragments shared across every story */}
+      <SettingsSection id="set-global-fragments" label="Global fragments" group="Writing">
+        <SectionHeading label="Global fragments" />
+        <GlobalFragmentsPanel />
+      </SettingsSection>
 
       {/* LLM */}
       <SettingsSection id="set-providers" label="Providers" group="Writing">

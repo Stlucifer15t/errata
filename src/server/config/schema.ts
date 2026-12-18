@@ -101,11 +101,19 @@ export const ErratanetConfigSchema = z
 
 export type ErratanetConfig = z.infer<typeof ErratanetConfigSchema>
 
+export const PersonaSchema = z.object({
+  name: z.string().default(''),
+  description: z.string().default(''),
+})
+
+export type PersonaConfig = z.infer<typeof PersonaSchema>
+
 export const GlobalConfigSchema = z.object({
   providers: z.array(ProviderConfigSchema).default([]),
   defaultProviderId: z.string().nullable().default(null),
   sharing: SharingConfigSchema,
   erratanet: ErratanetConfigSchema,
+  persona: PersonaSchema.default({ name: '', description: '' }),
 })
 
 export type GlobalConfig = z.infer<typeof GlobalConfigSchema>

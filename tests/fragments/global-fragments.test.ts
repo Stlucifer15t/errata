@@ -74,4 +74,10 @@ describe('global fragments storage', () => {
     expect(await listGlobalFragments(dataDir)).toEqual([])
     expect(await removeGlobalFragment(dataDir, 'character', 'char-test1234')).toBe(false)
   })
+
+  it('rejects unsafe type and id segments', async () => {
+    expect(await removeGlobalFragment(dataDir, '..', 'config')).toBe(false)
+    expect(await listGlobalFragments(dataDir, '..')).toEqual([])
+    await expect(makeFragmentGlobal(dataDir, makeFragment({ type: '../evil' }))).rejects.toThrow()
+  })
 })

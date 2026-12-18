@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import {
   HeadContent,
   Outlet,
@@ -14,6 +15,8 @@ import { TtsPlayerBar } from '@/components/tts/TtsPlayerBar'
 import { DesktopUpdateBanner } from '@/components/desktop/DesktopUpdateBanner'
 import { CustomCssStyles } from '@/components/settings/CustomCssPanel'
 import { useCustomCss } from '@/lib/theme'
+import { useFullscreen } from '@/lib/theme'
+import { setNativeFullscreen } from '@/lib/download'
 import { InteractionSoundsController } from '@/lib/interaction-sounds'
 import appCss from '../styles.css?url'
 
@@ -108,10 +111,19 @@ function CustomCssProvider() {
   return <CustomCssStyles css={css} enabled={enabled} />
 }
 
+function NativeFullscreenController() {
+  const [fullscreen] = useFullscreen()
+  useEffect(() => {
+    setNativeFullscreen(fullscreen)
+  }, [fullscreen])
+  return null
+}
+
 function RootComponent() {
   return (
     <ThemeProvider>
       <InteractionSoundsController />
+      <NativeFullscreenController />
       <CustomCssProvider />
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>

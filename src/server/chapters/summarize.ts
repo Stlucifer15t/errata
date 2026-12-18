@@ -4,6 +4,7 @@ import { getStory, getFragment, updateFragment } from '../fragments/storage'
 import { getProseChain } from '../fragments/prose-chain'
 import { instructionRegistry } from '../instructions'
 import { createLogger } from '../logging'
+import { expandMacros, getMacroVars } from '../llm/macros'
 
 const logger = createLogger('chapter-summarize')
 
@@ -74,10 +75,11 @@ export async function summarizeChapter(
 
   const story = await getStory(dataDir, storyId)
   const providerOptions = buildProviderOptions(story?.settings.disableThinking ?? false)
+  const macroVars = await getMacroVars(dataDir)
 
   const agent = new ToolLoopAgent({
     model,
-    instructions: instructionRegistry.resolve('chapters.summarize.system', modelId),
+    instructions: expandMacros(instructionRegistry.resolve('chapters.summarize.system', modelId), macroVars),
     tools: {},
     toolChoice: 'none' as const,
     stopWhen: stepCountIs(1),
@@ -93,7 +95,7 @@ export async function summarizeChapter(
   const trace: StreamEvent[] = []
 
   const result = await agent.stream({
-    prompt: `Summarize this chapter:\n\n${proseContent.join('\n\n')}`,
+    prompt: expandMacros(`Summarize this chapter:\n\n${proseContent.join('\n\n')}`, macroVars),
   })
 
   for await (const part of result.fullStream) {

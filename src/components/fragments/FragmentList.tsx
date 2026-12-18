@@ -1057,8 +1057,8 @@ export function FragmentList({
             onPin={stableOnPin}
             onMakeGlobal={stableOnMakeGlobal}
             pinPending={pinMutation.isPending}
-            globalPending={makeGlobalMutation.isPending}
-            isGlobal={globalIds.has(fragment.id) || !!fragment.meta?.global}
+            globalPending={makeGlobalMutation.isPending && makeGlobalMutation.variables?.fragment.id === fragment.id}
+            isGlobal={globalIds.has(fragment.id)}
             onDragStart={handleDragStart}
             onDragEnter={handleDragEnter}
             onDragEnd={handleDragEnd}
@@ -1270,8 +1270,8 @@ export function FragmentList({
                   onPin={stableOnPin}
                   onMakeGlobal={stableOnMakeGlobal}
                   pinPending={pinMutation.isPending}
-                  globalPending={makeGlobalMutation.isPending}
-                  isGlobal={globalIds.has(fragment.id) || !!fragment.meta?.global}
+                  globalPending={makeGlobalMutation.isPending && makeGlobalMutation.variables?.fragment.id === fragment.id}
+                  isGlobal={globalIds.has(fragment.id)}
                   onDragStart={handleDragStart}
                   onDragEnter={handleDragEnter}
                   onDragEnd={handleDragEnd}

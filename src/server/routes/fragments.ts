@@ -26,7 +26,7 @@ import { reanalyzeAfterProseChange } from '../librarian/reanalyze'
 import { createLogger } from '../logging'
 import { installFragmentBundle } from '../erratanet/pack-install'
 import type { Fragment } from '../fragments/schema'
-import { listGlobalFragments, makeFragmentGlobal, removeGlobalFragment } from '../fragments/global-fragments'
+import { listGlobalFragments, makeFragmentGlobal, removeGlobalFragment, GLOBAL_FRAGMENT_TYPES } from '../fragments/global-fragments'
 import type { FragmentBundleData } from '@/lib/fragment-clipboard'
 
 function hasMaterialProseChange(before: Fragment, after: Fragment): boolean {
@@ -388,6 +388,10 @@ export function fragmentRoutes(dataDir: string) {
       if (!fragment) {
         set.status = 404
         return { error: 'Fragment not found' }
+      }
+      if (!(GLOBAL_FRAGMENT_TYPES as readonly string[]).includes(fragment.type)) {
+        set.status = 422
+        return { error: 'Only character, guideline, and knowledge fragments can be made global' }
       }
       const globalCopy = await makeFragmentGlobal(dataDir, fragment)
       logger.info('Fragment made global', { storyId: params.storyId, fragmentId: params.fragmentId })

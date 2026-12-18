@@ -1,5 +1,6 @@
 import { getStory, listFragments, getFragment, migrateStoryToSummaryFragments } from '../fragments/storage'
 import { listGlobalFragments } from '../fragments/global-fragments'
+import { expandMessagesMacros, type MacroVars } from './macros'
 import { registry } from '../fragments/registry'
 import { instructionRegistry } from '../instructions'
 import { createLogger } from '../logging'
@@ -869,13 +870,15 @@ export async function expandMessagesFragmentTags(
   messages: ContextMessage[],
   dataDir: string,
   storyId: string,
+  macroOverrides?: Partial<MacroVars>,
 ): Promise<ContextMessage[]> {
-  return Promise.all(
+  const expanded = await Promise.all(
     messages.map(async (msg) => ({
       ...msg,
       content: await expandFragmentTags(msg.content, dataDir, storyId),
     })),
   )
+  return expandMessagesMacros(expanded, dataDir, macroOverrides)
 }
 
 /**

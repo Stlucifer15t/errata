@@ -36,6 +36,7 @@ import { ProviderSelect } from '@/components/settings/ProviderSelect'
 import { ModelSelect } from '@/components/settings/ModelSelect'
 import { resolveProvider, getInheritLabel, resolveInheritedTemperature } from '@/lib/model-role-helpers'
 import { cn } from '@/lib/utils'
+import { saveFile } from '@/lib/download'
 
 interface AgentConfigurePanelProps {
   storyId: string
@@ -191,16 +192,11 @@ export function AgentConfigurePanel({ storyId }: AgentConfigurePanelProps) {
   const handleExportAll = useCallback(async () => {
     try {
       const bundle = await api.agentBlocks.exportAll(storyId)
-      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
       const safeName = (story?.name ?? 'story').replace(/[^a-zA-Z0-9-_]/g, '_').slice(0, 40)
-      a.download = `errata-${safeName}-agent-config.json`
-      a.click()
-      URL.revokeObjectURL(url)
-    } catch {
-      // silently fail, matching the per-agent export
+      await saveFile(`errata-${safeName}-agent-config.json`, JSON.stringify(bundle, null, 2), 'application/json')
+    } catch (err) {
+      console.error('Agent config export failed', err)
+      window.alert(err instanceof Error ? err.message : 'Could not save the export file')
     }
   }, [storyId, story?.name])
 
@@ -624,15 +620,10 @@ function AgentBlockEditor({ storyId, agentName, agents, onBack }: AgentBlockEdit
   const handleExport = useCallback(async () => {
     try {
       const exported = await api.agentBlocks.exportConfig(storyId, agentName)
-      const blob = new Blob([JSON.stringify(exported, null, 2)], { type: 'application/json' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `${agentName}-context.json`
-      a.click()
-      URL.revokeObjectURL(url)
-    } catch {
-      // silently fail
+      await saveFile(`${agentName}-context.json`, JSON.stringify(exported, null, 2), 'application/json')
+    } catch (err) {
+      console.error('Agent config export failed', err)
+      window.alert(err instanceof Error ? err.message : 'Could not save the export file')
     }
   }, [storyId, agentName])
 

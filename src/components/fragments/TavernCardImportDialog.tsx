@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
-import { importTavernCard, isTavernCardPng, parseCardJson, type ImportedCharacter, type ParsedCharacterCard } from '@/lib/importers/tavern-card'
+import { importTavernCard, importedCharacterFromParsed, isTavernCardPng, parseCardJson, type ImportedCharacter, type ParsedCharacterCard } from '@/lib/importers/tavern-card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { FileDropDialog, FileDropzone } from '@/components/ui/file-drop-dialog'
@@ -27,6 +27,8 @@ interface TavernCardImportDialogProps {
   onOpenChange: (open: boolean) => void
   /** Pre-loaded PNG buffers (e.g. from drag-and-drop). */
   initialBuffers?: ArrayBuffer[]
+  /** Pre-parsed JSON cards (e.g. multiple JSON cards dropped together). */
+  initialJsonCards?: ParsedCharacterCard[]
   onImported?: () => void
   /** Called when a JSON character card file is detected, so the parent can route to CharacterCardImportDialog. */
   onJsonCardDetected?: (data: ParsedCharacterCard) => void
@@ -37,6 +39,7 @@ export function TavernCardImportDialog({
   open,
   onOpenChange,
   initialBuffers,
+  initialJsonCards,
   onImported,
   onJsonCardDetected,
 }: TavernCardImportDialogProps) {
@@ -51,12 +54,32 @@ export function TavernCardImportDialog({
       setCards([])
       setSelected(new Set())
       setParseError(null)
+      setImportImages(false)
       return
     }
     if (initialBuffers && initialBuffers.length > 0) {
       parseBuffers(initialBuffers)
     }
-  }, [open, initialBuffers])
+    if (initialJsonCards && initialJsonCards.length > 0) {
+      appendCards(initialJsonCards.map((parsed) => ({
+        character: importedCharacterFromParsed(parsed),
+        imageDataUrl: '',
+      })))
+    }
+  }, [open, initialBuffers, initialJsonCards])
+
+  const appendCards = useCallback((parsed: ParsedCard[]) => {
+    if (parsed.length === 0) return
+    setCards((prev) => {
+      const next = [...prev, ...parsed]
+      setSelected((prevSel) => {
+        const s = new Set(prevSel)
+        for (let i = prev.length; i < next.length; i++) s.add(i)
+        return s
+      })
+      return next
+    })
+  }, [])
 
   const parseBuffers = useCallback((buffers: ArrayBuffer[]) => {
     const parsed: ParsedCard[] = []
@@ -82,21 +105,13 @@ export function TavernCardImportDialog({
       )
       return
     }
-    setCards((prev) => {
-      const next = [...prev, ...parsed]
-      setSelected((prevSel) => {
-        const s = new Set(prevSel)
-        for (let i = prev.length; i < next.length; i++) s.add(i)
-        return s
-      })
-      return next
-    })
+    appendCards(parsed)
     setParseError(
       skipped > 0
         ? `${skipped} file${skipped > 1 ? 's' : ''} skipped (no card data found).`
         : null,
     )
-  }, [])
+  }, [appendCards])
 
   const handleFiles = useCallback(async (files: File[]) => {
     // JSON cards parse per-file so every JSON card in the selection joins the
@@ -114,17 +129,34 @@ export function TavernCardImportDialog({
       } catch { /* skip unreadable */ }
     }
 
-    if (jsonBuffers.length > 0 && onJsonCardDetected) {
-      for (const buffer of jsonBuffers) {
-        try {
-          const parsed = parseCardJson(new TextDecoder().decode(buffer))
-          if (parsed) onJsonCardDetected(parsed)
-        } catch { /* not a valid JSON card */ }
-      }
+    const parsedJson: ParsedCharacterCard[] = []
+    for (const buffer of jsonBuffers) {
+      try {
+        const parsed = parseCardJson(new TextDecoder().decode(buffer))
+        if (parsed) parsedJson.push(parsed)
+      } catch { /* not a valid JSON card */ }
+    }
+
+    // A lone JSON card keeps the full per-entry review dialog (lorebook
+    // entries, extras). Multiple JSON cards, or a mixed drop, join the batch
+    // list so none of them overwrite each other.
+    if (parsedJson.length === 1 && pngBuffers.length === 0 && onJsonCardDetected) {
+      onJsonCardDetected(parsedJson[0])
+    } else if (parsedJson.length > 0) {
+      appendCards(parsedJson.map((parsed) => ({
+        character: importedCharacterFromParsed(parsed),
+        imageDataUrl: '',
+      })))
+    } else if (jsonBuffers.length > 0 && pngBuffers.length === 0) {
+      setParseError(
+        jsonBuffers.length === 1
+          ? 'This file does not contain a recognized character card format.'
+          : `None of the ${jsonBuffers.length} JSON files contained a recognized character card.`,
+      )
     }
 
     if (pngBuffers.length > 0) parseBuffers(pngBuffers)
-  }, [parseBuffers, onJsonCardDetected])
+  }, [parseBuffers, appendCards, onJsonCardDetected])
 
   const toggleCard = useCallback((index: number) => {
     setSelected((prev) => {
@@ -158,7 +190,7 @@ export function TavernCardImportDialog({
         // already embedded in the card, and each one becomes an image fragment
         // the user would have to clean up afterwards.
         const meta: Record<string, unknown> = { ...character.meta }
-        if (importImages) {
+        if (importImages && imageDataUrl) {
           const imageFragment = await api.fragments.create(storyId, {
             type: 'image',
             name: `${character.name} (card image)`,

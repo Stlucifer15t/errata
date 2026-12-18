@@ -267,6 +267,7 @@ export interface ProviderConfigSafe {
 export interface GlobalConfigSafe {
   providers: ProviderConfigSafe[]
   defaultProviderId: string | null
+  persona?: { name: string; description: string }
 }
 
 export interface ProseChainEntry {

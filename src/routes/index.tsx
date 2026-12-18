@@ -33,9 +33,12 @@ import {
   parseCardJson,
 } from '@/lib/importers/tavern-card'
 import { GeneratedCover } from '@/components/GeneratedCover'
-import { useTheme } from '@/lib/theme'
+import { useTheme, useFullscreen } from '@/lib/theme'
 import { useInteractionSounds } from '@/lib/interaction-sounds'
+import { hasNativeFullscreen } from '@/lib/download'
 import { ProviderList, ProviderPanel } from '@/components/settings/ProviderManager'
+import { PersonaSection } from '@/components/sidebar/SettingsPanel'
+import { GlobalFragmentsPanel } from '@/components/settings/GlobalFragmentsPanel'
 import { AboutSection } from '@/components/settings/AboutPanel'
 import { DesktopUpdatesControls } from '@/components/settings/DesktopUpdatesPanel'
 import { SectionHeading, SettingRow, SettingsCard, Toggle } from '@/components/settings/primitives'
@@ -56,6 +59,9 @@ function StoryListPage() {
   const navigate = useNavigate()
   const { theme, setTheme } = useTheme()
   const [interactionSounds, setInteractionSounds] = useInteractionSounds()
+  const [fullscreen, setFullscreen] = useFullscreen()
+  const [nativeFullscreen, setNativeFullscreen] = useState(false)
+  useEffect(() => { setNativeFullscreen(hasNativeFullscreen()) }, [])
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -726,7 +732,26 @@ function StoryListPage() {
                     label="Toggle interaction sounds"
                   />
                 </SettingRow>
+                {nativeFullscreen && (
+                  <SettingRow label="Fullscreen" description="Hide the status and navigation bars">
+                    <Toggle checked={fullscreen} onChange={setFullscreen} label="Toggle fullscreen" />
+                  </SettingRow>
+                )}
               </SettingsCard>
+            </section>
+
+            <section>
+              <SectionHeading label="Persona" />
+              <div className="mt-2">
+                <PersonaSection globalConfig={globalConfig ?? null} />
+              </div>
+            </section>
+
+            <section>
+              <SectionHeading label="Global fragments" />
+              <div className="mt-2">
+                <GlobalFragmentsPanel />
+              </div>
             </section>
 
             <section>

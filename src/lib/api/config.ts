@@ -17,6 +17,11 @@ export const config = {
       method: 'PATCH',
       body: JSON.stringify({ providerId }),
     }),
+  updatePersona: (data: { name?: string; description?: string }) =>
+    apiFetch<{ ok: boolean; persona: { name: string; description: string } }>('/config/persona', {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
   listModels: (providerId: string) =>
     apiFetch<{ models: Array<{ id: string; owned_by?: string; isFree?: boolean }>; error?: string }>(`/config/providers/${providerId}/models`),
   testModels: (data: { baseURL: string; apiKey: string; preset?: string; customHeaders?: Record<string, string> }) =>

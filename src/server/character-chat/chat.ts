@@ -71,6 +71,9 @@ export const characterChat = createStreamingRunner<CharacterChatOptions, { chara
       validated.personaCharacterDescription,
       modelId,
     ),
+    macroVars: opts.persona.type === 'character' && validated.personaCharacterName
+      ? { user: validated.personaCharacterName }
+      : undefined,
   }),
 
   messages: ({ opts }) => chatMessagesToModelMessages(opts.messages),

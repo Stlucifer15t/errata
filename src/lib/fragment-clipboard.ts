@@ -1,5 +1,6 @@
 import { api, type Fragment, type BlockConfig, type AgentBlockConfig } from '@/lib/api'
 import { parseVisualRefs, type BoundaryBox } from '@/lib/fragment-visuals'
+import { saveFile } from '@/lib/download'
 
 export interface ClipboardAttachment {
   kind: 'image' | 'icon'
@@ -228,28 +229,12 @@ export async function readFragmentFromClipboard(): Promise<FragmentClipboardData
   }
 }
 
-export function downloadExportFile(json: string, filename: string): void {
-  const blob = new Blob([json], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
+export async function downloadExportFile(json: string, filename: string): Promise<void> {
+  await saveFile(filename, json, 'application/json')
 }
 
-export function downloadTextFile(text: string, filename: string): void {
-  const blob = new Blob([text], { type: 'text/plain' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
+export async function downloadTextFile(text: string, filename: string): Promise<void> {
+  await saveFile(filename, text, 'text/plain')
 }
 
 export async function importFragmentEntry(storyId: string, entry: FragmentExportEntry): Promise<Fragment> {

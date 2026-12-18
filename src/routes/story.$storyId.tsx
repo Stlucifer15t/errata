@@ -73,6 +73,7 @@ function StoryEditorPage() {
   const [importInitialData, setImportInitialData] = useState<ErrataExportData | null>(null)
   const [showTavernImport, setShowTavernImport] = useState(false)
   const [tavernImportBuffers, setTavernImportBuffers] = useState<ArrayBuffer[]>([])
+  const [tavernImportJsonCards, setTavernImportJsonCards] = useState<ParsedCharacterCard[]>([])
   const [showCardImport, setShowCardImport] = useState(false)
   const [cardImportData, setCardImportData] = useState<ParsedCharacterCard | null>(null)
   const [cardImportImageUrl, setCardImportImageUrl] = useState<string | null>(null)
@@ -336,6 +337,7 @@ function StoryEditorPage() {
 
   const handleOpenTavernImport = useCallback(() => {
     setTavernImportBuffers([])
+    setTavernImportJsonCards([])
     setShowTavernImport(true)
   }, [])
 
@@ -358,7 +360,12 @@ function StoryEditorPage() {
       .filter((c): c is string => !!c)
     const text = contents.join('\n\n')
     const safeName = (story?.name ?? 'story').replace(/[^a-zA-Z0-9_-]/g, '_')
-    downloadTextFile(text, `${safeName}.txt`)
+    try {
+      await downloadTextFile(text, `${safeName}.txt`)
+    } catch (err) {
+      console.error('Prose export failed', err)
+      window.alert(err instanceof Error ? err.message : 'Could not save the export file')
+    }
   }, [storyId, story?.name])
 
   // Listen for paste events — if errata data is on clipboard, offer to import
@@ -456,7 +463,7 @@ function StoryEditorPage() {
 
       // Collect all PNG tavern card buffers from the drop
       const cardBuffers: ArrayBuffer[] = []
-      let nonCardFile: File | null = null
+      const nonCardFiles: File[] = []
 
       for (let i = 0; i < files.length; i++) {
         const file = files[i]
@@ -471,7 +478,7 @@ function StoryEditorPage() {
             // Not a valid tavern card PNG
           }
         }
-        if (!nonCardFile) nonCardFile = file
+        nonCardFiles.push(file)
       }
 
       if (cardBuffers.length > 0) {
@@ -498,13 +505,31 @@ function StoryEditorPage() {
         return
       }
 
-      // Fall through to JSON/text file import
-      if (nonCardFile) {
-        try {
-          const text = await readFileAsText(nonCardFile)
-          await routeJsonImport(text)
-        } catch {
-          // Not a valid file, ignore
+      // Fall through to JSON/text file import. Multiple JSON cards join the
+      // batch dialog; a single one keeps the per-entry review dialog.
+      if (nonCardFiles.length > 0) {
+        const jsonCards: ParsedCharacterCard[] = []
+        for (const file of nonCardFiles) {
+          try {
+            const text = await readFileAsText(file)
+            const cardParsed = parseCardJson(text)
+            if (cardParsed) {
+              jsonCards.push(cardParsed)
+              continue
+            }
+            await routeJsonImport(text)
+          } catch {
+            // Not a valid file, ignore
+          }
+        }
+        if (jsonCards.length === 1) {
+          setCardImportData(jsonCards[0])
+          setCardImportImageUrl(null)
+          setShowCardImport(true)
+        } else if (jsonCards.length > 1) {
+          setTavernImportBuffers([])
+          setTavernImportJsonCards(jsonCards)
+          setShowTavernImport(true)
         }
       }
     }
@@ -822,6 +847,7 @@ function StoryEditorPage() {
         open={showTavernImport}
         onOpenChange={setShowTavernImport}
         initialBuffers={tavernImportBuffers}
+        initialJsonCards={tavernImportJsonCards}
         onJsonCardDetected={handleJsonCardDetected}
       />
 

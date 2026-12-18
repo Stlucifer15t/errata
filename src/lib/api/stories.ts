@@ -1,5 +1,6 @@
 import { apiFetch } from './client'
 import type { StoryMeta } from './types'
+import { saveFile } from '@/lib/download'
 
 const API_BASE = '/api'
 
@@ -22,14 +23,7 @@ export const stories = {
     const disposition = res.headers.get('Content-Disposition') ?? ''
     const filenameMatch = disposition.match(/filename="?([^"]+)"?/)
     const filename = filenameMatch?.[1] ?? `errata-export.zip`
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = filename
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    URL.revokeObjectURL(url)
+    await saveFile(filename, blob, 'application/zip')
   },
   importFromZip: async (file: File): Promise<StoryMeta> => {
     const formData = new FormData()

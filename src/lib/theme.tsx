@@ -84,6 +84,31 @@ export function useCharacterMentions() {
   return useBoolPref('errata-character-mentions', false)
 }
 
+const FULLSCREEN_KEY = 'errata-fullscreen'
+const FULLSCREEN_EVENT = 'errata-fullscreen-change'
+
+/** Android immersive mode preference (hides status and navigation bars). */
+export function useFullscreen(): [boolean, (v: boolean) => void] {
+  const [value, setValue] = useState(() => {
+    if (typeof window === 'undefined') return false
+    return localStorage.getItem(FULLSCREEN_KEY) === 'true'
+  })
+
+  useEffect(() => {
+    const handler = (e: Event) => setValue((e as CustomEvent<boolean>).detail)
+    window.addEventListener(FULLSCREEN_EVENT, handler)
+    return () => window.removeEventListener(FULLSCREEN_EVENT, handler)
+  }, [])
+
+  const set = useCallback((v: boolean) => {
+    setValue(v)
+    localStorage.setItem(FULLSCREEN_KEY, String(v))
+    window.dispatchEvent(new CustomEvent(FULLSCREEN_EVENT, { detail: v }))
+  }, [])
+
+  return [value, set]
+}
+
 const TIMELINE_BAR_KEY = 'errata-timeline-bar'
 const TIMELINE_BAR_EVENT = 'errata-timeline-bar-change'
 

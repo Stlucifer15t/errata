@@ -49,6 +49,9 @@ export interface AgentBlockContext {
   character?: Fragment
   personaDescription?: string
 
+  /** Overrides for prompt macros (e.g. character chat's persona name). */
+  macroVars?: { user?: string; userDescription?: string }
+
   // Plugin tools
   pluginToolDescriptions?: Array<{ name: string; description: string }>
 }

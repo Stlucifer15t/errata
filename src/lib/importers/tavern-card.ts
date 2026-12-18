@@ -410,7 +410,15 @@ export function importTavernCard(buffer: ArrayBuffer): ImportedCharacter {
 
   // Prefer v3 over v2
   const card = cards.find((c) => c.spec === 'chara_card_v3') ?? cards[0]
+  return importedCharacterFromCard(card)
+}
 
+/** Map a parsed card (from JSON or PNG) to the fragment shape used for import. */
+export function importedCharacterFromParsed(parsed: ParsedCharacterCard): ImportedCharacter {
+  return importedCharacterFromCard(parsed.card)
+}
+
+function importedCharacterFromCard(card: TavernCardData): ImportedCharacter {
   // Build content from name, description, and personality only
   const sections: string[] = []
 

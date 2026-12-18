@@ -9,6 +9,7 @@ import {
   saveGlobalConfig,
   getProvider,
   maskApiKey,
+  updatePersonaConfig,
 } from '../config/storage'
 import { ProviderConfigSchema } from '../config/schema'
 import {
@@ -204,6 +205,20 @@ export function configRoutes(dataDir: string) {
       detail: { summary: 'Set the default provider' },
       body: t.Object({
         providerId: t.Union([t.String(), t.Null()]),
+      }),
+    })
+
+    .patch('/config/persona', async ({ body }) => {
+      const persona = await updatePersonaConfig(dataDir, {
+        ...(body.name !== undefined ? { name: body.name } : {}),
+        ...(body.description !== undefined ? { description: body.description } : {}),
+      })
+      return { ok: true, persona }
+    }, {
+      detail: { summary: 'Update the user persona used by {{user}} macros' },
+      body: t.Object({
+        name: t.Optional(t.String()),
+        description: t.Optional(t.String()),
       }),
     })
 
