@@ -3,6 +3,9 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
+    # Tag pushes are handled by android-release.yml; only build the debug
+    # APK for branch pushes.
+    branches: [main, master]
     paths:
       - '.github/workflows/android-apk.yml'
       - 'android/**'
