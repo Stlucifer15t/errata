@@ -1,5 +1,4 @@
 import { z } from 'zod/v4'
-import { ChatMessageSchema } from '@/lib/chat-message'
 import { agentRegistry } from '../agents/registry'
 import { agentBlockRegistry } from '../agents/agent-block-registry'
 import { modelRoleRegistry } from '../agents/model-role-registry'
@@ -18,7 +17,11 @@ const ChatInputSchema = z.object({
   characterId: z.string(),
   persona: PersonaModeSchema,
   storyPointFragmentId: z.string().nullable(),
-  messages: z.array(ChatMessageSchema),
+  messages: z.array(z.object({
+    role: z.union([z.literal('user'), z.literal('assistant')]),
+    content: z.string(),
+    images: z.array(z.string()).optional(),
+  })),
   maxSteps: z.int().positive().optional(),
 })
 

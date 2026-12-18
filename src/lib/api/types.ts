@@ -1,6 +1,5 @@
 // API Types
 
-import type { ChatImageAttachment } from '../chat-image'
 export type { ChatImageAttachment, ChatImageMediaType } from '../chat-image'
 
 export interface CustomFragmentType {
@@ -58,6 +57,12 @@ export interface StoryMeta {
     guidedContinuePrompt?: string
     guidedSceneSettingPrompt?: string
     guidedSuggestPrompt?: string
+    /** House style added to every illustration prompt. */
+    imageStyle?: string
+    /** Where the house style goes in the prompt. Absent = end. */
+    imageStylePlacement?: 'start' | 'end'
+    /** Image fragment ids sent as references with every illustration. */
+    imageReferences?: string[]
     disableThinking?: boolean
     expandThoughtsByDefault?: boolean
     /** erratanet provenance: installed-from pack and/or where this story is published. */
@@ -171,6 +176,7 @@ export interface LibrarianAnalysis {
   contradictions: Array<{
     description: string
     fragmentIds: string[]
+    dismissed?: boolean
   }>
   fragmentSuggestions: Array<{
     type: 'character' | 'knowledge'
@@ -239,8 +245,15 @@ export interface LibrarianAcceptSuggestionResponse {
   createdFragmentId: string | null
 }
 
+export interface ChatToolCallRecord {
+  toolName: string
+  args?: Record<string, unknown>
+  result?: unknown
+  error?: string
+}
+
 export interface ChatHistory {
-  messages: Array<{ role: 'user' | 'assistant'; content: string; reasoning?: string; images?: ChatImageAttachment[] }>
+  messages: Array<{ role: 'user' | 'assistant'; content: string; reasoning?: string; toolCalls?: ChatToolCallRecord[]; images?: string[] }>
   updatedAt: string
 }
 
@@ -261,6 +274,8 @@ export interface ProviderConfigSafe {
   enabled: boolean
   customHeaders?: Record<string, string>
   temperature?: number
+  /** Per-model capability overrides, keyed by model id. */
+  modelCapabilities?: Record<string, { images?: boolean }>
   createdAt: string
 }
 
@@ -480,6 +495,8 @@ export type ChatEvent =
   | { type: 'prewriter-reset' }
   | { type: 'tool-call'; id: string; toolName: string; args: Record<string, unknown> }
   | { type: 'tool-result'; id: string; toolName: string; result: unknown }
+  | { type: 'tool-error'; id: string; toolName: string; args: Record<string, unknown>; error: string }
+  | { type: 'error'; error: string }
   | { type: 'phase'; phase: string }
   | { type: 'finish'; finishReason: string; stepCount: number }
   | { type: 'prewriter-directions'; directions: SuggestionDirection[] }
@@ -495,7 +512,8 @@ export interface CharacterChatMessage {
   role: 'user' | 'assistant'
   content: string
   reasoning?: string
-  images?: ChatImageAttachment[]
+  /** Attachment ids of images pasted into a user turn. */
+  images?: string[]
   createdAt: string
 }
 

@@ -5,12 +5,12 @@
  * that all streaming agents share. Only the agent-specific "knobs" vary.
  */
 
-import { ToolLoopAgent, stepCountIs, type ModelMessage, type ToolSet } from 'ai'
+import { ToolLoopAgent, stepCountIs, type ToolSet, type ModelMessage } from 'ai'
 import type { StoryMeta } from '../fragments/schema'
 import type { ContextBuildState } from '../llm/context-builder'
 import type { AgentBlockContext } from './agent-block-context'
 import type { AgentStreamResult } from './stream-types'
-import { getModel, buildProviderOptions } from '../llm/client'
+import { getModel, buildProviderOptions, type ResolvedModel } from '../llm/client'
 import { getStory } from '../fragments/storage'
 import { buildContextState } from '../llm/context-builder'
 import { createFragmentTools } from '../llm/tools'
@@ -91,7 +91,10 @@ export interface StreamingRunnerConfig<TOpts, TValidated = Record<string, unknow
   messages?: (params: {
     compiled: CompiledAgentContext
     opts: TOpts
-  }) => ModelMessage[]
+    dataDir: string
+    storyId: string
+    resolvedModel: ResolvedModel
+  }) => ModelMessage[] | Promise<ModelMessage[]>
 
   /**
    * Optional post-stream hook. Called with the stream result after creation.
@@ -129,8 +132,9 @@ export function createStreamingRunner<TOpts extends object, TValidated = Record<
         : ({} as TValidated)
 
       // 3. Resolve model early (modelId needed for instruction resolution)
-      const { model, modelId, temperature } = await getModel(dataDir, storyId, { role })
-      const providerOptions = buildProviderOptions(story.settings.disableThinking ?? false)
+      const resolvedModel = await getModel(dataDir, storyId, { role })
+      const { model, modelId, temperature } = resolvedModel
+      const providerOptions = buildProviderOptions(story.settings.disableThinking ?? false, resolvedModel)
       requestLogger.info('Resolved model', { modelId })
 
       // 4. Build story context (optional)
@@ -193,7 +197,7 @@ export function createStreamingRunner<TOpts extends object, TValidated = Record<
 
       // 10. Build messages
       const messages = config.messages
-        ? config.messages({ compiled, opts })
+        ? await config.messages({ compiled, opts, dataDir, storyId, resolvedModel })
         : userMessage ? [{ role: 'user' as const, content: userMessage.content }] : []
 
       // 11. Stream — abort the LLM call if the consumer disconnects.

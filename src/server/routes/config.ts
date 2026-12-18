@@ -1,3 +1,4 @@
+import { fetchOpenRouterCatalog } from '../config/openrouter-catalog'
 import { Elysia, t } from 'elysia'
 import {
   getGlobalConfigSafe,
@@ -12,13 +13,13 @@ import {
   updatePersonaConfig,
 } from '../config/storage'
 import { ProviderConfigSchema } from '../config/schema'
+import { isGeminiProvider, normalizeGeminiBaseURL, minimalGeminiThinking } from '../llm/gemini'
+import { fetchProviderModels } from '../config/provider-models'
 import {
   createOpenRouterOAuthAuthorizationUrl,
   ensureOpenRouterOAuthCallbackBridge,
   exchangeAndSaveOpenRouterOAuthCode,
 } from '../openrouter-oauth-callback'
-
-const OPENROUTER_FREE_MODEL_ID = 'openrouter/free'
 
 function maskConfigProviders<T extends { providers: Array<{ apiKey: string }> }>(config: T): T {
   return {
@@ -28,97 +29,6 @@ function maskConfigProviders<T extends { providers: Array<{ apiKey: string }> }>
       apiKey: maskApiKey(p.apiKey),
     })),
   }
-}
-
-function isOpenRouterProvider(provider: { preset?: string; baseURL: string }) {
-  return provider.preset === 'openrouter' || provider.baseURL.includes('openrouter.ai')
-}
-
-function isGeminiProvider(provider: { preset?: string; baseURL: string }) {
-  return provider.preset === 'gemini' || provider.baseURL.includes('generativelanguage.googleapis.com')
-}
-
-function normalizeGeminiBaseURL(baseURL: string) {
-  return baseURL.replace(/\/+$/, '').replace(/\/openai$/, '')
-}
-
-async function fetchProviderModels(provider: {
-  preset?: string
-  baseURL: string
-  apiKey: string
-  customHeaders?: Record<string, string>
-}) {
-  if (isGeminiProvider(provider)) {
-    const base = normalizeGeminiBaseURL(provider.baseURL)
-    const res = await fetch(`${base}/models`, {
-      headers: {
-        'x-goog-api-key': provider.apiKey,
-        ...(provider.customHeaders ?? {}),
-      },
-    })
-    if (!res.ok) {
-      const text = await res.text().catch(() => res.statusText)
-      return { models: [], error: `Failed to fetch models: ${res.status} ${text}` }
-    }
-    const json = await res.json() as {
-      models?: Array<{ name?: string; supportedGenerationMethods?: string[] }>
-    }
-    const models = (json.models ?? [])
-      .filter(model => model.name && model.supportedGenerationMethods?.includes('generateContent'))
-      .map(model => ({
-        id: model.name!.replace(/^models\//, ''),
-        owned_by: 'google',
-        isFree: false,
-      }))
-      .sort((a, b) => a.id.localeCompare(b.id))
-    return { models }
-  }
-
-  const base = provider.baseURL.replace(/\/+$/, '')
-
-  const url = /\/v\d+$/.test(base) ? `${base}/models` : `${base}/v1/models`
-  const res = await fetch(url, {
-    headers: {
-      'Authorization': `Bearer ${provider.apiKey}`,
-      ...(provider.customHeaders ?? {}),
-    },
-  })
-  if (!res.ok) {
-    const text = await res.text().catch(() => res.statusText)
-    return { models: [], error: `Failed to fetch models: ${res.status} ${text}` }
-  }
-  const json = await res.json() as { data?: Array<{ id: string; owned_by?: string; pricing?: { prompt?: string; completion?: string } }> }
-  return { models: normalizeModels(json.data ?? [], provider) }
-}
-
-function isFreeModel(model: { id: string; pricing?: { prompt?: string; completion?: string } }) {
-  return model.id === OPENROUTER_FREE_MODEL_ID
-    || model.id.endsWith(':free')
-    || (model.pricing?.prompt === '0' && model.pricing?.completion === '0')
-}
-
-function normalizeModels(
-  rawModels: Array<{ id: string; owned_by?: string; pricing?: { prompt?: string; completion?: string } }>,
-  provider: { preset?: string; baseURL: string },
-) {
-  const models = rawModels.map((m) => ({
-    id: m.id,
-    owned_by: m.owned_by,
-    isFree: isFreeModel(m),
-  }))
-
-  if (isOpenRouterProvider(provider) && !models.some((m) => m.id === OPENROUTER_FREE_MODEL_ID)) {
-    models.push({ id: OPENROUTER_FREE_MODEL_ID, owned_by: 'openrouter', isFree: true })
-  }
-
-  models.sort((a, b) => {
-    if (a.id === OPENROUTER_FREE_MODEL_ID) return -1
-    if (b.id === OPENROUTER_FREE_MODEL_ID) return 1
-    if (a.isFree !== b.isFree) return a.isFree ? -1 : 1
-    return a.id.localeCompare(b.id)
-  })
-
-  return models
 }
 
 export function configRoutes(dataDir: string) {
@@ -182,6 +92,28 @@ export function configRoutes(dataDir: string) {
       }),
     })
 
+    .put('/config/providers/:providerId/model-capabilities', async ({ params, body, set }) => {
+      const provider = await getProvider(dataDir, params.providerId)
+      if (!provider) {
+        set.status = 404
+        return { error: 'Provider not found' }
+      }
+      const modelCapabilities = { ...(provider.modelCapabilities ?? {}) }
+      if (body.images === null) {
+        delete modelCapabilities[body.modelId]
+      } else {
+        modelCapabilities[body.modelId] = { ...(modelCapabilities[body.modelId] ?? {}), images: body.images }
+      }
+      const config = await updateProviderConfig(dataDir, params.providerId, { modelCapabilities })
+      return maskConfigProviders(config)
+    }, {
+      detail: { summary: 'Override whether a model accepts images (null clears the override)' },
+      body: t.Object({
+        modelId: t.String({ minLength: 1 }),
+        images: t.Union([t.Boolean(), t.Null()]),
+      }),
+    })
+
     .delete('/config/providers/:providerId', async ({ params }) => {
       const config = await deleteProviderConfig(dataDir, params.providerId)
       return maskConfigProviders(config)
@@ -238,6 +170,16 @@ export function configRoutes(dataDir: string) {
     })
 
     // Fetch models with arbitrary credentials (for unsaved providers, avoids CORS)
+    // OpenRouter's public model catalogue, for model ID autocomplete
+    .get('/config/openrouter/models', async ({ set }) => {
+      try {
+        return { models: await fetchOpenRouterCatalog() }
+      } catch (err) {
+        set.status = 502
+        return { models: [], error: err instanceof Error ? err.message : 'Could not load OpenRouter models' }
+      }
+    }, { detail: { summary: 'List OpenRouter catalogue models (public, cached)' } })
+
     .post('/config/test-models', async ({ body }) => {
       try {
         return await fetchProviderModels(body)
@@ -277,6 +219,7 @@ export function configRoutes(dataDir: string) {
         return { ok: false, error: 'Base URL, API key, and model are required' }
       }
 
+      const started = Date.now()
       try {
         if (isGeminiProvider({ preset, baseURL })) {
           const base = normalizeGeminiBaseURL(baseURL)
@@ -290,7 +233,9 @@ export function configRoutes(dataDir: string) {
             },
             body: JSON.stringify({
               contents: [{ role: 'user', parts: [{ text: 'Hello! (keep your response short)' }] }],
-              generationConfig: { maxOutputTokens: 64 },
+              // Thinking models spend their whole budget on thoughts at default
+              // levels and return an empty reply; use the family's floor instead.
+              generationConfig: { maxOutputTokens: 256, thinkingConfig: minimalGeminiThinking(model) },
             }),
           })
           if (!res.ok) {
@@ -303,7 +248,7 @@ export function configRoutes(dataDir: string) {
           const reply = json.candidates?.[0]?.content?.parts
             ?.map(part => part.text ?? '')
             .join('') ?? ''
-          return { ok: true, reply }
+          return { ok: true, reply: reply.trim(), elapsedMs: Date.now() - started }
         }
 
         const base = baseURL.replace(/\/+$/, '')
@@ -319,16 +264,22 @@ export function configRoutes(dataDir: string) {
           body: JSON.stringify({
             model: body.model,
             messages: [{ role: 'user', content: 'Hello! (keep your response short)' }],
-            max_tokens: 64,
+            // Reasoning models think before answering; 64 tokens often ran out
+            // before any reply text and the test came back blank.
+            max_tokens: 512,
           }),
         })
         if (!res.ok) {
           const text = await res.text().catch(() => res.statusText)
           return { ok: false, error: `${res.status} ${text}` }
         }
-        const json = await res.json() as { choices?: Array<{ message?: { content?: string } }> }
-        const reply = json.choices?.[0]?.message?.content ?? ''
-        return { ok: true, reply }
+        const json = await res.json() as {
+          choices?: Array<{ message?: { content?: string | null; reasoning?: string | null; reasoning_content?: string | null } }>
+        }
+        const message = json.choices?.[0]?.message
+        const reply = (message?.content ?? '').trim()
+        const reasoned = Boolean((message?.reasoning ?? message?.reasoning_content ?? '').trim())
+        return { ok: true, reply, elapsedMs: Date.now() - started, ...(!reply && reasoned ? { thinkingOnly: true } : {}) }
       } catch (err) {
         return { ok: false, error: err instanceof Error ? err.message : 'Connection failed' }
       }

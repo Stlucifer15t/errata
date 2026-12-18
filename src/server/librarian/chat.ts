@@ -1,4 +1,4 @@
-import { tool, ToolLoopAgent, stepCountIs, type ModelMessage } from 'ai'
+import { tool, ToolLoopAgent, stepCountIs } from 'ai'
 import { z } from 'zod/v4'
 import { getModel } from '../llm/client'
 import { getFragment, getStory } from '../fragments/storage'
@@ -14,15 +14,18 @@ import { getFragmentsByTag } from '../fragments/associations'
 import { inspectGenerationForFragment, type InspectAspect } from './inspect-generation'
 import { runLibrarian } from './agent'
 import { withBranch } from '../fragments/branches'
-import { chatMessagesToModelMessages, type ChatMessageInput } from '@/lib/chat-message'
 import type { ChatStreamEvent, ChatResult } from '../agents/stream-types'
 import type { AgentBlockContext } from '../agents/agent-block-context'
+import { toModelMessages, type ChatTranscriptMessage } from '../agents/tool-record'
+import { toModelMessagesWithImages } from '../attachments/messages'
+import { imageSupportForResolved } from '../llm/model-capabilities'
 
 export type { ChatStreamEvent, ChatResult }
 
 const logger = createLogger('librarian-chat')
 
-export type ChatMessage = ChatMessageInput
+/** A transcript turn. Assistant turns may carry the tool activity that backed them. */
+export type ChatMessage = ChatTranscriptMessage
 
 export interface ChatOptions {
   messages: ChatMessage[]
@@ -66,7 +69,8 @@ async function librarianChatInner(
   }
 
   // Resolve model early so modelId is available for instruction resolution
-  const { model, modelId, temperature } = await getModel(dataDir, storyId, { role: 'librarian.chat' })
+  const resolvedModel = await getModel(dataDir, storyId, { role: 'librarian.chat' })
+  const { model, modelId, temperature } = resolvedModel
   requestLogger.info('Resolved model', { modelId })
 
   // Create write-enabled fragment tools + enabled plugin tools
@@ -183,11 +187,17 @@ async function librarianChatInner(
     temperature,
   })
 
-  // Build messages: context as first user message, then conversation history
-  const aiMessages: ModelMessage[] = [
-    { role: 'user', content: `Here is the current story context for reference:\n\n${userMessage?.content ?? ''}\n\nI'm ready to chat about this story. Please acknowledge briefly.` },
-    { role: 'assistant', content: 'I have the story context. How can I help you with your fragments?' },
-    ...chatMessagesToModelMessages(opts.messages),
+  // Build messages: context as first user message, then conversation history.
+  // Earlier assistant turns are replayed with a record of the tool calls that
+  // actually backed them, so the model cannot mistake its own past claims for
+  // saved changes.
+  const hasImages = opts.messages.some(m => m.role === 'user' && (m.images?.length ?? 0) > 0)
+  const supportsImages = hasImages ? (await imageSupportForResolved(dataDir, resolvedModel)).images : false
+  const history = await toModelMessagesWithImages(toModelMessages(opts.messages), { dataDir, storyId, supportsImages })
+  const aiMessages = [
+    { role: 'user' as const, content: `Here is the current story context for reference:\n\n${userMessage?.content ?? ''}\n\nI'm ready to chat about this story. Please acknowledge briefly.` },
+    { role: 'assistant' as const, content: 'I have the story context. How can I help you with your fragments?' },
+    ...history,
   ]
 
   // Stream with write tools

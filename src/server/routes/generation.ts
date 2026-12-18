@@ -39,6 +39,9 @@ import { registerActiveAgent, unregisterActiveAgent } from '../agents/active-reg
 import { reportUsage } from '../llm/token-tracker'
 import { normalizeTokenUsage } from '../llm/usage-normalizer'
 import { createLogger } from '../logging'
+import { isAttachmentId } from '../attachments/storage'
+import { appendImagesToLastUserMessage } from '../attachments/messages'
+import { imageSupportForResolved } from '../llm/model-capabilities'
 import type { Fragment } from '../fragments/schema'
 import type { SuggestDirectionsResult } from '../directions/suggest'
 
@@ -96,7 +99,6 @@ export function generationRoutes(dataDir: string) {
       const librarianConfig = await getAgentBlockConfig(dataDir, params.storyId, 'librarian.analyze')
       const disableLibrarianAutoAnalysis = (story.settings.disableLibrarianAutoAnalysis ?? false) || (librarianConfig.disableAutoAnalysis ?? false)
       const disableThinking = story.settings.disableThinking ?? false
-      const providerOptions = buildProviderOptions(disableThinking)
       const modeLabel = mode === 'regenerate'
         ? 'Regenerate'
         : mode === 'refine'
@@ -126,6 +128,7 @@ export function generationRoutes(dataDir: string) {
         effectiveInput = `Here is an existing prose passage (fragment ${existingFragment.id}):\n---\n${existingFragment.content}\n---\nRefine this passage: ${body.input}\nOutput only the rewritten prose.`
       }
 
+      const imageIds = (body.images ?? []).filter(isAttachmentId)
       const startTime = Date.now()
 
       // Get enabled plugins
@@ -160,7 +163,9 @@ export function generationRoutes(dataDir: string) {
       requestLogger.info('BeforeContext hooks completed')
 
       // Resolve model early so modelId is available for instruction resolution
-      const { model, modelId: resolvedModelId, temperature } = await getModel(dataDir, params.storyId, { role: 'generation.writer' })
+      const resolvedModel = await getModel(dataDir, params.storyId, { role: 'generation.writer' })
+      const { model, modelId: resolvedModelId, temperature } = resolvedModel
+      const providerOptions = buildProviderOptions(disableThinking, resolvedModel)
       requestLogger.info('Resolved model', { resolvedModelId })
       ctxState.modelId = resolvedModelId
 
@@ -307,11 +312,12 @@ export function generationRoutes(dataDir: string) {
                   tools,
                   maxSteps: prewriterMaxSteps,
                   abortSignal: abortController.signal,
-                  providerOptions,
+                  disableThinking,
                   clarifyEnabled,
                   clarifications,
                   round: clarifyRound,
                   reasoning: prewriterReasoningLevel,
+                  images: imageIds,
                   onEvent: (event) => {
                     if (event.type === 'text') {
                       emit({ type: 'prewriter-text', text: event.text })
@@ -389,6 +395,13 @@ export function generationRoutes(dataDir: string) {
               temperature,
               providerOptions,
             })
+            if (imageIds.length > 0) {
+              writerMessages = await appendImagesToLastUserMessage(writerMessages, imageIds, {
+                dataDir,
+                storyId: params.storyId,
+                supportsImages: (await imageSupportForResolved(dataDir, resolvedModel)).images,
+              })
+            }
             const result = await writerAgent.stream({
               messages: writerMessages,
               abortSignal: abortController.signal,
@@ -528,6 +541,7 @@ export function generationRoutes(dataDir: string) {
                   meta: {
                     ...existingFragment.meta,
                     generatedFrom: body.input,
+                    generatedImages: imageIds.length > 0 ? imageIds : undefined,
                     generationMode: mode,
                     previousFragmentId: existingFragment.id,
                     variationOf: existingFragment.id,
@@ -585,7 +599,7 @@ export function generationRoutes(dataDir: string) {
                   createdAt: now,
                   updatedAt: now,
                   order: 0,
-                  meta: { generatedFrom: body.input },
+                  meta: { generatedFrom: body.input, ...(imageIds.length > 0 ? { generatedImages: imageIds } : {}) },
                   version: 1,
                   versions: [],
                 }
@@ -679,6 +693,7 @@ export function generationRoutes(dataDir: string) {
     }, {
       body: t.Object({
         input: t.String(),
+        images: t.Optional(t.Array(t.String())),
         saveResult: t.Optional(t.Boolean()),
         mode: t.Optional(t.Union([t.Literal('generate'), t.Literal('regenerate'), t.Literal('refine')])),
         fragmentId: t.Optional(t.String()),

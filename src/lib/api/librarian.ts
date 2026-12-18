@@ -1,5 +1,4 @@
 import { apiFetch, fetchEventStream, fetchGetEventStream } from './client'
-import type { ChatMessageInput } from '../chat-message'
 import type {
   LibrarianState,
   LibrarianAnalysisSummary,
@@ -35,6 +34,10 @@ export const librarian = {
     apiFetch<LibrarianAcceptSuggestionResponse>(`/stories/${storyId}/librarian/analyses/${analysisId}/suggestions/${index}/accept`, { method: 'POST' }),
   dismissSuggestion: (storyId: string, analysisId: string, index: number) =>
     apiFetch<{ analysis: LibrarianAnalysis }>(`/stories/${storyId}/librarian/analyses/${analysisId}/suggestions/${index}/dismiss`, { method: 'POST' }),
+  dismissContradiction: (storyId: string, analysisId: string, index: number) =>
+    apiFetch<{ analysis: LibrarianAnalysis }>(`/stories/${storyId}/librarian/analyses/${analysisId}/contradictions/${index}/dismiss`, { method: 'POST' }),
+  dismissAllFindings: (storyId: string) =>
+    apiFetch<{ contradictions: number; suggestions: number }>(`/stories/${storyId}/librarian/findings/dismiss`, { method: 'POST' }),
   deleteAnalysis: (storyId: string, analysisId: string) =>
     apiFetch<{ ok: boolean }>(`/stories/${storyId}/librarian/analyses/${analysisId}`, { method: 'DELETE' }),
   refine: (storyId: string, fragmentId: string, instructions?: string) =>
@@ -54,7 +57,7 @@ export const librarian = {
     contextAfter: options?.contextAfter,
     instruction: options?.instruction,
   }),
-  chat: (storyId: string, messages: ChatMessageInput[]) =>
+  chat: (storyId: string, messages: Array<{ role: 'user' | 'assistant'; content: string; images?: string[] }>) =>
     fetchEventStream(`/stories/${storyId}/librarian/chat`, { messages }),
   getChatHistory: (storyId: string) =>
     apiFetch<ChatHistory>(`/stories/${storyId}/librarian/chat`),
@@ -76,6 +79,6 @@ export const librarian = {
     }),
   getConversationHistory: (storyId: string, conversationId: string) =>
     apiFetch<ChatHistory>(`/stories/${storyId}/librarian/conversations/${conversationId}/chat`),
-  conversationChat: (storyId: string, conversationId: string, messages: ChatMessageInput[]) =>
+  conversationChat: (storyId: string, conversationId: string, messages: Array<{ role: 'user' | 'assistant'; content: string; images?: string[] }>) =>
     fetchEventStream(`/stories/${storyId}/librarian/conversations/${conversationId}/chat`, { messages }),
 }

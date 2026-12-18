@@ -1,3 +1,4 @@
+import { useIsCoarsePointer } from '@/hooks/use-mobile'
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type ChatEvent } from '@/lib/api'
@@ -6,14 +7,17 @@ import { Textarea } from '@/components/ui/textarea'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Send, Loader2 } from 'lucide-react'
 import { EmptyHint } from '@/components/ui/prose-text'
-import { ChatImagePicker } from '@/components/chat/ChatImagePicker'
 import {
   AssistantMessageView,
-  UserMessageView,
   type AssistantMessage,
   type ChatMessage,
 } from '@/components/chat/ChatMessageParts'
-import type { ChatImageAttachment } from '@/lib/chat-image'
+import {
+  useImageAttachments,
+  AttachmentTray,
+  AttachImageButton,
+  MessageImages,
+} from '@/components/chat/image-attachments'
 
 interface LibrarianChatProps {
   storyId: string
@@ -25,7 +29,6 @@ export function LibrarianChat({ storyId, conversationId, initialInput }: Librari
   const queryClient = useQueryClient()
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
-  const [pendingImages, setPendingImages] = useState<ChatImageAttachment[]>([])
   const [isStreaming, setIsStreaming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [loaded, setLoaded] = useState(false)
@@ -33,13 +36,13 @@ export function LibrarianChat({ storyId, conversationId, initialInput }: Librari
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const initialInputAppliedRef = useRef<string | null>(null)
   const prevConversationIdRef = useRef<string | null | undefined>(undefined)
+  const attachments = useImageAttachments({ storyId, role: 'librarian.chat' })
 
   // Reset state when conversationId changes
   useEffect(() => {
     if (prevConversationIdRef.current !== conversationId) {
       prevConversationIdRef.current = conversationId
       setMessages([])
-      setPendingImages([])
       setLoaded(false)
       setError(null)
     }
@@ -74,15 +77,24 @@ export function LibrarianChat({ storyId, conversationId, initialInput }: Librari
   useEffect(() => {
     if (chatHistory && !loaded && !isStreaming) {
       if (chatHistory.messages.length > 0) {
-        setMessages(chatHistory.messages.map(m => {
+        setMessages(chatHistory.messages.map((m, i) => {
           if (m.role === 'assistant') {
             return {
               role: 'assistant' as const,
               content: m.content,
               ...(m.reasoning ? { reasoning: m.reasoning } : {}),
+              ...(m.toolCalls ? {
+                toolCalls: m.toolCalls.map((tc, j) => ({
+                  id: `history-${i}-${j}`,
+                  toolName: tc.toolName,
+                  args: tc.args ?? {},
+                  ...(tc.result !== undefined ? { result: tc.result } : {}),
+                  ...(tc.error !== undefined ? { error: tc.error } : {}),
+                })),
+              } : {}),
             }
           }
-          return m
+          return { role: 'user' as const, content: m.content, ...(m.images?.length ? { images: m.images } : {}) }
         }))
       }
       setLoaded(true)
@@ -124,17 +136,14 @@ export function LibrarianChat({ storyId, conversationId, initialInput }: Librari
 
   const handleSend = useCallback(async () => {
     const text = input.trim()
-    if ((!text && pendingImages.length === 0) || isStreaming) return
+    const images = attachments.readyIds
+    if ((!text && images.length === 0) || isStreaming || attachments.isUploading) return
 
     setInput('')
-    setPendingImages([])
     setError(null)
+    attachments.clear()
 
-    const userMessage: ChatMessage = {
-      role: 'user',
-      content: text,
-      ...(pendingImages.length > 0 ? { images: pendingImages } : {}),
-    }
+    const userMessage: ChatMessage = { role: 'user', content: text, ...(images.length ? { images } : {}) }
     const updatedMessages = [...messages, userMessage]
     setMessages(updatedMessages)
 
@@ -144,12 +153,22 @@ export function LibrarianChat({ storyId, conversationId, initialInput }: Librari
     setIsStreaming(true)
 
     try {
-      // Send only text content for the API (history doesn't include tool calls)
-      const apiMessages = updatedMessages.map(m => ({
-        role: m.role,
-        content: m.content,
-        ...(m.role === 'user' && m.images?.length ? { images: m.images } : {}),
-      }))
+      // Text plus a record of the tool calls behind each assistant turn, so the
+      // model sees what actually happened rather than only what it said.
+      const apiMessages = updatedMessages.map(m => m.role === 'assistant' && m.toolCalls
+        ? {
+            role: m.role,
+            content: m.content,
+            toolCalls: m.toolCalls.map(tc => ({
+              toolName: tc.toolName,
+              args: tc.args,
+              ...(tc.result !== undefined ? { result: tc.result } : {}),
+              ...(tc.error !== undefined ? { error: tc.error } : {}),
+            })),
+          }
+        : m.role === 'user' && m.images?.length
+          ? { role: m.role, content: m.content, images: m.images }
+          : { role: m.role, content: m.content })
 
       const stream = conversationId
         ? await api.librarian.conversationChat(storyId, conversationId, apiMessages)
@@ -192,6 +211,20 @@ export function LibrarianChat({ storyId, conversationId, initialInput }: Librari
             }
             break
           }
+          case 'tool-error': {
+            const calls = currentAssistant.toolCalls ?? []
+            const known = calls.some(tc => tc.id === event.id)
+            currentAssistant = {
+              ...currentAssistant,
+              toolCalls: known
+                ? calls.map(tc => tc.id === event.id ? { ...tc, error: event.error } : tc)
+                : [...calls, { id: event.id, toolName: event.toolName, args: event.args ?? {}, error: event.error }],
+            }
+            break
+          }
+          case 'error':
+            setError(event.error)
+            break
           case 'finish':
             // Stream done
             break
@@ -200,6 +233,8 @@ export function LibrarianChat({ storyId, conversationId, initialInput }: Librari
         setMessages([...updatedMessages, currentAssistant])
       }
 
+      // Always record what the tools did, even when the model wrote nothing.
+      if (!currentAssistant.toolCalls) currentAssistant = { ...currentAssistant, toolCalls: [] }
       setMessages([...updatedMessages, currentAssistant])
 
       // Invalidate fragment queries so sidebar lists update
@@ -217,14 +252,16 @@ export function LibrarianChat({ storyId, conversationId, initialInput }: Librari
       setIsStreaming(false)
       textareaRef.current?.focus()
     }
-  }, [input, pendingImages, isStreaming, messages, storyId, conversationId, queryClient, historyQueryKey])
+  }, [input, isStreaming, messages, storyId, conversationId, queryClient, historyQueryKey, attachments])
 
+  // Touch keyboards have no Shift+Enter: Enter makes a new line, the button sends.
+  const isCoarsePointer = useIsCoarsePointer()
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !isCoarsePointer) {
       e.preventDefault()
       handleSend()
     }
-  }, [handleSend])
+  }, [handleSend, isCoarsePointer])
 
   return (
     <div className="flex flex-col h-full" data-component-id="librarian-chat-root">
@@ -257,7 +294,10 @@ export function LibrarianChat({ storyId, conversationId, initialInput }: Librari
                     streaming={isStreaming && i === messages.length - 1}
                   />
                 ) : (
-                  <UserMessageView message={msg} />
+                  <>
+                    <MessageImages storyId={storyId} ids={msg.images} className={msg.content ? 'mb-1.5' : ''} />
+                    {msg.content && <div className="break-words whitespace-pre-wrap">{msg.content}</div>}
+                  </>
                 )}
               </div>
             </div>
@@ -274,14 +314,20 @@ export function LibrarianChat({ storyId, conversationId, initialInput }: Librari
       </ScrollArea>
 
       {/* Input area */}
-      <div className="border-t border-border/30 p-3 space-y-2">
-        <ChatImagePicker images={pendingImages} onChange={setPendingImages} disabled={isStreaming} />
+      <div
+        className="border-t border-border/30 p-3 space-y-2"
+        onDragOver={attachments.handleDragOver}
+        onDrop={attachments.handleDrop}
+      >
+        <AttachmentTray attachments={attachments} />
         <div className="flex gap-2 items-end">
+          <AttachImageButton attachments={attachments} disabled={isStreaming} />
           <Textarea
             ref={textareaRef}
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
+            onPaste={attachments.handlePaste}
             placeholder="Ask the librarian..."
             disabled={isStreaming}
             className="min-h-[40px] max-h-[400px] resize-none text-xs bg-transparent placeholder:italic placeholder:text-muted-foreground flex-1"
@@ -291,7 +337,7 @@ export function LibrarianChat({ storyId, conversationId, initialInput }: Librari
           <Button
             size="icon"
             className="size-8 shrink-0"
-            disabled={(!input.trim() && pendingImages.length === 0) || isStreaming}
+            disabled={(!input.trim() && attachments.readyIds.length === 0) || isStreaming || attachments.isUploading}
             onClick={handleSend}
             data-component-id="librarian-chat-send"
           >
@@ -303,9 +349,11 @@ export function LibrarianChat({ storyId, conversationId, initialInput }: Librari
           </Button>
         </div>
 
-        <p className="text-[0.625rem] text-muted-foreground text-center">
-          Enter to send, Shift+Enter for newline
-        </p>
+        {!isCoarsePointer && (
+          <p className="text-[0.625rem] text-muted-foreground text-center">
+            Enter to send, Shift+Enter for newline
+          </p>
+        )}
       </div>
     </div>
   )

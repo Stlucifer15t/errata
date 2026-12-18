@@ -8,7 +8,8 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
-import { Pin, Trash2, X, Monitor, User, Upload, ImagePlus, Link2, Unlink, Crop, Archive, Undo2, Copy, Check, Sparkles, Lock, Unlock, Snowflake } from 'lucide-react'
+import { Pin, Trash2, X, Monitor, User, Upload, ImagePlus, Link2, Unlink, Crop, Archive, Undo2, Copy, Check, Sparkles, Lock, Unlock, Snowflake, Palette } from 'lucide-react'
+import { openImageStudio, useImageGenerationStatus } from '@/lib/illustrate'
 import type { FrozenSection } from '@/lib/api/types'
 import { RefinementPanel } from '@/components/refinement/RefinementPanel'
 import { copyFragmentToClipboard } from '@/lib/fragment-clipboard'
@@ -46,6 +47,7 @@ export function FragmentEditor({
   const [uploadError, setUploadError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [showRefine, setShowRefine] = useState(false)
+  const { data: imageGenStatus } = useImageGenerationStatus()
   const [previewVersion, setPreviewVersion] = useState<FragmentVersion | null>(null)
   const contentTextareaRef = useRef<HTMLTextAreaElement>(null)
   const [hasTextSelection, setHasTextSelection] = useState(false)
@@ -485,6 +487,23 @@ export function FragmentEditor({
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="bottom">Refine this fragment with Librarian</TooltipContent>
+            </Tooltip>
+          )}
+          {fragment && !fragment.archived && imageGenStatus?.available && fragment.type !== 'prose' && fragment.type !== 'image' && fragment.type !== 'icon' && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 text-xs gap-1"
+                  onClick={() => openImageStudio(storyId, { subjectId: fragment.id })}
+                  data-component-id={fragmentComponentId(fragment, 'generate-image')}
+                >
+                  <Palette className="size-3" />
+                  <span className="hidden sm:inline">Illustrate</span>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">Make an image of this fragment</TooltipContent>
             </Tooltip>
           )}
           {fragment && !fragment.archived && fragment.type !== 'prose' && (
@@ -976,6 +995,8 @@ function VisualRefsSection({ storyId, fragmentId }: { storyId: string; fragmentI
     queryFn: () => api.fragments.list(storyId, 'icon'),
   })
 
+  const { data: imageStatus } = useImageGenerationStatus()
+
   const media = [...(iconFragments ?? []), ...(imageFragments ?? [])]
   const visualRefs = parseVisualRefs(currentFragment?.meta)
   const mediaById = new Map(media.map((m) => [m.id, m]))
@@ -1068,7 +1089,19 @@ function VisualRefsSection({ storyId, fragmentId }: { storyId: string; fragmentI
 
   return (
     <div>
-      <label className="text-xs font-medium text-muted-foreground mb-2 block uppercase tracking-wider">Visual</label>
+      <div className="mb-2 flex items-baseline justify-between gap-2">
+        <label className="text-xs font-medium text-muted-foreground block uppercase tracking-wider">Visual</label>
+        {imageStatus?.available && currentFragment && (
+          <button
+            type="button"
+            onClick={() => openImageStudio(storyId, { subjectId: fragmentId })}
+            className="inline-flex items-center gap-1 text-[0.6875rem] text-primary/80 transition-colors hover:text-primary"
+            data-component-id="fragment-visual-generate"
+          >
+            <Palette className="size-3" /> Generate
+          </button>
+        )}
+      </div>
 
       {/* Linked visuals — with inline crop & unlink */}
       {visualRefs.length > 0 && (

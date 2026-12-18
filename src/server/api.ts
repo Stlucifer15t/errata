@@ -12,6 +12,7 @@ import { fragmentRoutes } from './routes/fragments'
 import { blockRoutes } from './routes/blocks'
 import { librarianRoutes } from './routes/librarian'
 import { characterChatRoutes } from './routes/character-chat'
+import { attachmentRoutes } from './routes/attachments'
 import { generationRoutes } from './routes/generation'
 import { proseChainRoutes } from './routes/prose-chain'
 import { configRoutes } from './routes/config'
@@ -22,6 +23,7 @@ import { sharingRoutes } from './routes/sharing'
 import { erratanetRoutes } from './routes/erratanet'
 import { erratanetAgentConfigRoutes } from './routes/erratanet-agent-config'
 import { storySetupRoutes } from './routes/story-setup'
+import { imageRoutes } from './routes/images'
 
 const DATA_DIR = process.env.DATA_DIR ?? './data'
 
@@ -132,6 +134,7 @@ export function createApp(dataDir: string = DATA_DIR) {
     .use(blockRoutes(dataDir))
     .use(librarianRoutes(dataDir))
     .use(characterChatRoutes(dataDir))
+    .use(attachmentRoutes(dataDir))
     .use(generationRoutes(dataDir))
     .use(proseChainRoutes(dataDir))
     .use(configRoutes(dataDir))
@@ -142,6 +145,7 @@ export function createApp(dataDir: string = DATA_DIR) {
     .use(erratanetRoutes(dataDir))
     .use(erratanetAgentConfigRoutes(dataDir))
     .use(storySetupRoutes(dataDir))
+    .use(imageRoutes(dataDir))
 
   // Mount plugin routes
   for (const plugin of pluginRegistry.listAll()) {

@@ -148,6 +148,22 @@ describe('character chat endpoints', () => {
     return res
   }
 
+  // Persistence runs after the stream ends, so poll instead of sleeping a fixed time.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  async function waitForConversation(storyId: string, convId: string, ready: (c: any) => boolean) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let conv: any
+    for (let i = 0; i < 100; i++) {
+      const res = await app.fetch(
+        new Request(`http://localhost/api/stories/${storyId}/character-chat/conversations/${convId}`),
+      )
+      conv = await res.json()
+      if (ready(conv)) return conv
+      await new Promise((r) => setTimeout(r, 20))
+    }
+    return conv
+  }
+
   describe('conversation CRUD', () => {
     it('creates a conversation', async () => {
       const story = makeStory()
@@ -479,7 +495,7 @@ describe('character chat endpoints', () => {
 
       mockSimpleResponse()
 
-      await app.fetch(
+      const chatRes = await app.fetch(
         new Request(`http://localhost/api/stories/${story.id}/character-chat/conversations/${conv.id}/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -488,19 +504,45 @@ describe('character chat endpoints', () => {
           }),
         }),
       )
+      await readNdjsonStream(chatRes)
 
-      // Wait for async persistence
-      await new Promise((r) => setTimeout(r, 100))
-
-      const getRes = await app.fetch(
-        new Request(`http://localhost/api/stories/${story.id}/character-chat/conversations/${conv.id}`),
-      )
-      const loaded = await getRes.json()
+      const loaded = await waitForConversation(story.id, conv.id, (c) => c.messages?.length === 2)
       expect(loaded.messages).toHaveLength(2)
       expect(loaded.messages[0].role).toBe('user')
       expect(loaded.messages[0].content).toBe('Hello Kael')
       expect(loaded.messages[1].role).toBe('assistant')
       expect(loaded.messages[1].content).toBe('Greetings, traveler.')
+    })
+
+    it('sends pasted images to vision models and persists the ids', async () => {
+      const story = makeStory()
+      await createStory(dataDir, story)
+      await createFragment(dataDir, story.id, makeFragment())
+      const { updateProvider } = await import('@/server/config/storage')
+      await updateProvider(dataDir, 'test-provider', { modelCapabilities: { 'test-model': { images: true } } })
+      const { saveAttachment } = await import('@/server/attachments/storage')
+      const att = await saveAttachment(dataDir, story.id, 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=')
+
+      const conv = await (await createTestConversation(story.id)).json()
+      mockSimpleResponse()
+
+      const res = await app.fetch(
+        new Request(`http://localhost/api/stories/${story.id}/character-chat/conversations/${conv.id}/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messages: [{ role: 'user', content: 'Recognise this?', images: [att.id] }] }),
+        }),
+      )
+      await readNdjsonStream(res)
+
+      const messages = mockAgentStream.mock.calls[0][0].messages
+      expect(messages[messages.length - 1].content).toEqual([
+        { type: 'text', text: 'Recognise this?' },
+        expect.objectContaining({ type: 'image', mediaType: 'image/png' }),
+      ])
+
+      const loaded = await waitForConversation(story.id, conv.id, (c) => c.messages?.length >= 1)
+      expect(loaded.messages[0].images).toEqual([att.id])
     })
   })
 })

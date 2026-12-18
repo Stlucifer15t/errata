@@ -1,16 +1,27 @@
 import { Elysia, t } from 'elysia'
-import { hasChatMessageContent } from '@/lib/chat-message'
 import { createAgentInstance } from '../agents'
 import { getStory } from '../fragments/storage'
 import { encodeStream } from './encode-stream'
-import { chatMessageBodySchema } from './chat-schema'
 import { applyStorySetupPlan, generateStorySetupPlan } from '../story-setup/plan'
 import { createLogger } from '../logging'
+import { listPersistedStorySetupFragments } from '../story-setup/sync'
 
 export function storySetupRoutes(dataDir: string) {
   const logger = createLogger('api:story-setup', { dataDir })
 
   return new Elysia({ detail: { tags: ['Story Setup'] } })
+    .get('/stories/:storyId/setup', async ({ params, set }) => {
+      const story = await getStory(dataDir, params.storyId)
+      if (!story) {
+        set.status = 404
+        return { error: 'Story not found' }
+      }
+      // The rail shows what is really on disk, even if the browser's copy of
+      // the conversation was lost or is out of date.
+      return { fragments: await listPersistedStorySetupFragments(dataDir, params.storyId) }
+    }, {
+      detail: { summary: 'The fragments story setup has saved so far' },
+    })
     .post('/stories/:storyId/setup/chat', async ({ params, body, set }) => {
       const story = await getStory(dataDir, params.storyId)
       if (!story) {
@@ -36,7 +47,18 @@ export function storySetupRoutes(dataDir: string) {
       }
     }, {
       body: t.Object({
-        messages: t.Array(chatMessageBodySchema),
+        messages: t.Array(t.Object({
+          role: t.Union([t.Literal('user'), t.Literal('assistant')]),
+          content: t.String(),
+          toolCalls: t.Optional(t.Array(t.Object({
+            toolName: t.String(),
+            args: t.Optional(t.Record(t.String(), t.Any())),
+            result: t.Optional(t.Any()),
+            error: t.Optional(t.String()),
+          }))),
+          /** Attachment ids of images on a writer turn. */
+          images: t.Optional(t.Array(t.String(), { maxItems: 8 })),
+        })),
       }),
       detail: { summary: 'Continue the conversational story setup' },
     })
@@ -47,7 +69,7 @@ export function storySetupRoutes(dataDir: string) {
         return { error: 'Story not found' }
       }
 
-      if (!body.messages.some(message => message.role === 'user' && hasChatMessageContent(message))) {
+      if (!body.messages.some(message => message.role === 'user' && message.content.trim())) {
         set.status = 422
         return { error: 'Tell Errata something about the story first' }
       }
@@ -71,7 +93,16 @@ export function storySetupRoutes(dataDir: string) {
       }
     }, {
       body: t.Object({
-        messages: t.Array(chatMessageBodySchema),
+        messages: t.Array(t.Object({
+          role: t.Union([t.Literal('user'), t.Literal('assistant')]),
+          content: t.String(),
+          toolCalls: t.Optional(t.Array(t.Object({
+            toolName: t.String(),
+            args: t.Optional(t.Record(t.String(), t.Any())),
+            result: t.Optional(t.Any()),
+            error: t.Optional(t.String()),
+          }))),
+        })),
         draftFragments: t.Optional(t.Array(t.Object({
           key: t.String({ minLength: 1, maxLength: 50, pattern: '^[a-z0-9][a-z0-9-]*$' }),
           type: t.Union([
@@ -81,7 +112,7 @@ export function storySetupRoutes(dataDir: string) {
             t.Literal('prose'),
           ]),
           name: t.String({ minLength: 1, maxLength: 100 }),
-          description: t.String({ minLength: 1, maxLength: 50 }),
+          description: t.String({ minLength: 1, maxLength: 250 }),
           content: t.String({ minLength: 1 }),
         }))),
       }),

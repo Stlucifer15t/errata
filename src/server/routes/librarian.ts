@@ -7,6 +7,7 @@ import {
 import { getLibrarianRuntimeStatus, triggerLibrarian } from '../librarian/scheduler'
 import { createSSEStream } from '../librarian/analysis-stream'
 import { createAgentInstance, listAgentRuns } from '../agents'
+import { compactToolCallRecord } from '../agents/tool-record'
 import {
   getState as getLibrarianState,
   listAnalyses as listLibrarianAnalyses,
@@ -21,11 +22,12 @@ import {
   getConversationHistory,
   saveConversationHistory,
   getLatestAnalysisIdsByFragment,
+  dismissContradiction,
+  dismissAllFindings,
 } from '../librarian/storage'
 import { applyFragmentSuggestion } from '../librarian/suggestions'
 import { createLogger } from '../logging'
 import { encodeStream } from './encode-stream'
-import { chatMessageBodySchema } from './chat-schema'
 
 export function librarianRoutes(dataDir: string) {
   const logger = createLogger('api:librarian', { dataDir })
@@ -217,6 +219,28 @@ export function librarianRoutes(dataDir: string) {
       await saveLibrarianAnalysis(dataDir, params.storyId, analysis)
       return { analysis }
     }, { detail: { summary: 'Dismiss a fragment suggestion' } })
+
+    .post('/stories/:storyId/librarian/analyses/:analysisId/contradictions/:index/dismiss', async ({ params, set }) => {
+      const index = Number(params.index)
+      try {
+        const analysis = await dismissContradiction(dataDir, params.storyId, params.analysisId, index)
+        if (!analysis) {
+          set.status = 404
+          return { error: 'Analysis not found' }
+        }
+        return { analysis }
+      } catch (err) {
+        if (err instanceof RangeError) {
+          set.status = 422
+          return { error: 'Invalid contradiction index' }
+        }
+        throw err
+      }
+    }, { detail: { summary: 'Dismiss a contradiction' } })
+
+    .post('/stories/:storyId/librarian/findings/dismiss', async ({ params }) => {
+      return dismissAllFindings(dataDir, params.storyId)
+    }, { detail: { summary: 'Dismiss all open contradictions and pending suggestions' } })
 
     .delete('/stories/:storyId/librarian/analyses/:analysisId', async ({ params, set }) => {
       const { deleteAnalysis } = await import('../librarian/storage')
@@ -410,6 +434,7 @@ export function librarianRoutes(dataDir: string) {
               role: 'assistant' as const,
               content: result.text,
               ...(result.reasoning ? { reasoning: result.reasoning } : {}),
+              toolCalls: result.toolCalls.map(compactToolCallRecord),
             },
           ]
           await saveLibrarianChatHistory(dataDir, params.storyId, fullHistory)
@@ -428,7 +453,17 @@ export function librarianRoutes(dataDir: string) {
       }
     }, {
       body: t.Object({
-        messages: t.Array(chatMessageBodySchema),
+        messages: t.Array(t.Object({
+          role: t.Union([t.Literal('user'), t.Literal('assistant')]),
+          content: t.String(),
+          images: t.Optional(t.Array(t.String())),
+          toolCalls: t.Optional(t.Array(t.Object({
+            toolName: t.String(),
+            args: t.Optional(t.Record(t.String(), t.Any())),
+            result: t.Optional(t.Any()),
+            error: t.Optional(t.String()),
+          }))),
+        })),
       }),
       detail: { summary: 'Chat with the librarian (streaming NDJSON)' },
     })
@@ -483,6 +518,7 @@ export function librarianRoutes(dataDir: string) {
               role: 'assistant' as const,
               content: result.text,
               ...(result.reasoning ? { reasoning: result.reasoning } : {}),
+              toolCalls: result.toolCalls.map(compactToolCallRecord),
             },
           ]
           await saveConversationHistory(dataDir, params.storyId, params.conversationId, fullHistory)
@@ -501,7 +537,17 @@ export function librarianRoutes(dataDir: string) {
       }
     }, {
       body: t.Object({
-        messages: t.Array(chatMessageBodySchema),
+        messages: t.Array(t.Object({
+          role: t.Union([t.Literal('user'), t.Literal('assistant')]),
+          content: t.String(),
+          images: t.Optional(t.Array(t.String())),
+          toolCalls: t.Optional(t.Array(t.Object({
+            toolName: t.String(),
+            args: t.Optional(t.Record(t.String(), t.Any())),
+            result: t.Optional(t.Any()),
+            error: t.Optional(t.String()),
+          }))),
+        })),
       }),
       detail: { summary: 'Chat in a conversation (streaming NDJSON)' },
     })

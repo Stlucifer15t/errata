@@ -1,6 +1,8 @@
-import { tool, ToolLoopAgent, stepCountIs, hasToolCall, type ToolSet, type ProviderOptions } from 'ai'
+import { tool, ToolLoopAgent, stepCountIs, hasToolCall, type ToolSet, type ModelMessage } from 'ai'
 import { z } from 'zod/v4'
-import { getModel } from './client'
+import { getModel, buildProviderOptions } from './client'
+import { imageSupportForResolved, resolveRoleImageSupport } from './model-capabilities'
+import { appendImagesToLastUserMessage } from '../attachments/messages'
 import { compileBlocks, expandMessagesFragmentTags, type ContextBlock, type ContextMessage } from './context-builder'
 import { compileAgentContext } from '../agents/compile-agent-context'
 import { instructionRegistry } from '../instructions'
@@ -168,7 +170,8 @@ export interface RunPrewriterArgs {
   maxSteps?: number
   abortSignal?: AbortSignal
   onEvent?: (event: PrewriterEvent) => void
-  providerOptions?: ProviderOptions
+  /** Story-level "disable thinking" preference; provider options are built for the prewriter's own model. */
+  disableThinking?: boolean
   /** Allow the prewriter to ask clarifying questions via the askQuestions tool. */
   clarifyEnabled?: boolean
   /** Prior question/answer pairs from earlier clarify rounds, rendered into the prompt. */
@@ -177,6 +180,8 @@ export interface RunPrewriterArgs {
   round?: number
   /** How much the prewriter deliberates (brief length + depth). Defaults to 'normal'. */
   reasoning?: PrewriterReasoning
+  /** Attachment ids of reference images the author pasted with their direction. */
+  images?: string[]
 }
 
 export interface PrewriterResult {
@@ -199,12 +204,14 @@ export interface PrewriterResult {
  * that the writer will use instead of the full context.
  */
 export async function runPrewriter(args: RunPrewriterArgs): Promise<PrewriterResult> {
-  const { dataDir, storyId, compiledMessages, authorInput, mode, tools, maxSteps = 3, abortSignal, onEvent, providerOptions, clarifyEnabled = false, clarifications = [], round = 0, reasoning = 'normal' } = args
+  const { dataDir, storyId, compiledMessages, authorInput, mode, tools, maxSteps = 3, abortSignal, onEvent, disableThinking = false, clarifyEnabled = false, clarifications = [], round = 0, reasoning = 'normal', images = [] } = args
   const requestLogger = logger.child({ storyId })
   const canAskQuestions = clarifyEnabled && round < MAX_CLARIFY_ROUNDS
 
   const startTime = Date.now()
-  const { model, modelId, temperature } = await getModel(dataDir, storyId, { role: 'generation.prewriter' })
+  const resolvedModel = await getModel(dataDir, storyId, { role: 'generation.prewriter' })
+  const { model, modelId, temperature } = resolvedModel
+  const providerOptions = buildProviderOptions(disableThinking, resolvedModel)
   requestLogger.info('Prewriter model resolved', { modelId })
 
   // Build the prewriter prompt from blocks (allows user customization via block editor)
@@ -353,8 +360,16 @@ export async function runPrewriter(args: RunPrewriterArgs): Promise<PrewriterRes
   let fullReasoning = ''
   let stepCount = 0
   let terminalToolReturned = false
+  const streamMessages = images.length > 0
+    ? await appendImagesToLastUserMessage(prewriterMessages as ModelMessage[], images, {
+        dataDir,
+        storyId,
+        supportsImages: (await imageSupportForResolved(dataDir, resolvedModel)).images,
+        unseenNote: await writerSeesImagesNote(dataDir, storyId, images.length),
+      })
+    : prewriterMessages
   const result = await agent.stream({
-    messages: prewriterMessages,
+    messages: streamMessages,
     abortSignal,
   })
 
@@ -570,4 +585,16 @@ export function createWriterBriefBlocks(
   })
 
   return blocks
+}
+
+/**
+ * When the prewriter can't view the pasted images but the writer can, say so,
+ * so the brief defers visual details to the writer instead of guessing or
+ * declaring the images unknown.
+ */
+async function writerSeesImagesNote(dataDir: string, storyId: string, count: number): Promise<string | undefined> {
+  const writer = await resolveRoleImageSupport(dataDir, storyId, 'generation.writer').catch(() => null)
+  if (!writer?.images) return undefined
+  const them = count === 1 ? 'it' : 'them'
+  return `[The author attached ${count} reference image${count === 1 ? '' : 's'}. You can't view ${them}, but the writer will receive ${them} directly alongside your brief. Don't guess or describe what ${count === 1 ? 'it shows' : 'they show'}; where the direction refers to ${them} (e.g. "this character"), tell the writer to take those details from the attached image${count === 1 ? '' : 's'}.]`
 }

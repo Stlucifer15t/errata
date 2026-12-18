@@ -12,7 +12,6 @@ import {
 import { createLogger } from '../logging'
 import { encodeStream } from './encode-stream'
 import type { AgentStreamEvent } from '../agents/stream-types'
-import { chatMessageBodySchema } from './chat-schema'
 
 export function characterChatRoutes(dataDir: string) {
   const logger = createLogger('api:character-chat', { dataDir })
@@ -125,7 +124,6 @@ export function characterChatRoutes(dataDir: string) {
               ...(m.images?.length ? { images: m.images } : {}),
               createdAt: now,
             })),
-
             {
               role: 'assistant' as const,
               content: assistantText,
@@ -199,7 +197,11 @@ export function characterChatRoutes(dataDir: string) {
     }, {
       detail: { summary: 'Send a message (streaming NDJSON)' },
       body: t.Object({
-        messages: t.Array(chatMessageBodySchema),
+        messages: t.Array(t.Object({
+          role: t.Union([t.Literal('user'), t.Literal('assistant')]),
+          content: t.String(),
+          images: t.Optional(t.Array(t.String())),
+        })),
       }),
     })
 }

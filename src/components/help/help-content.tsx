@@ -288,9 +288,11 @@ export const HELP_SECTIONS: HelpSection[] = [
         content: (
           <>
             <P>
-              Some OpenAI-compatible models support extended reasoning or thinking modes. When
+              Many models support extended reasoning or thinking modes. When
               <strong className="text-foreground/75"> Disable thinking</strong> is enabled, Errata
-              asks supported providers to suppress that mode.
+              asks supported providers to suppress that mode. Newer Gemini models (3.8 Flash,
+              4 Argon) cannot switch thinking off entirely, so Errata drops them to their lowest
+              thinking level instead.
             </P>
             <P>
               This can reduce hidden reasoning overhead, make responses feel more direct, and help
@@ -950,6 +952,29 @@ return rules.map(r => r.content).join('\\n')`}</div>
           </>
         ),
       },
+      {
+        id: 'archive',
+        title: 'Archive',
+        content: (
+          <>
+            <P>
+              Archiving takes a fragment out of the story without deleting it. Archived fragments are left
+              out of the prompt, the fragment lists and the model's tools.
+            </P>
+            <P>
+              Removing a passage from the story archives it, and so do rewrites that get replaced. Errata
+              remembers where a passage sat, so <strong className="text-foreground/75">Restore</strong> puts
+              it back after the passage it used to follow. If that passage is gone too, it goes to the end
+              of the story.
+            </P>
+            <P>
+              <strong className="text-foreground/75">Delete</strong> removes a fragment for good. Use the
+              filters at the top to narrow the archive by kind, and <em>Delete all</em> on a group to clear
+              out old rewrites.
+            </P>
+          </>
+        ),
+      },
     ],
   },
   {
@@ -1009,7 +1034,9 @@ return rules.map(r => r.content).join('\\n')`}</div>
             </P>
             <P>
               <strong className="text-foreground/75">Findings</strong> — a quick overview showing
-              the total number of contradictions and pending suggestions across all analyses.
+              the total number of open contradictions and pending suggestions across all analyses.
+              <strong className="text-foreground/75"> Clear</strong> dismisses all of them at once
+              — handy after you've revised the prose. The analyses and their summaries stay.
             </P>
             <P>
               <strong className="text-foreground/75">Analyses</strong> — each prose generation gets
@@ -1091,6 +1118,10 @@ return rules.map(r => r.content).join('\\n')`}</div>
               that opens the Refine tool with pre-filled instructions to resolve the issue. The
               librarian will rewrite the fragment to fix the inconsistency while preserving the
               rest of its content.
+            </P>
+            <P>
+              Already fixed it, or it's not really a problem? The <strong className="text-foreground/75">×</strong> next
+              to Fix dismisses the contradiction so it stops counting toward your findings.
             </P>
           </>
         ),
@@ -1205,6 +1236,139 @@ return rules.map(r => r.content).join('\\n')`}</div>
               The status strip below the tabs shows the librarian's current state:
               a green dot means idle, amber means queued, blue with a pulse means actively analyzing,
               and red indicates an error. The fragment ID being processed is shown alongside.
+            </P>
+          </>
+        ),
+      },
+    ],
+  },
+  {
+    id: 'images',
+    title: 'Illustrations',
+    description: 'Draw images for passages with an image model, briefed by the librarian or by you.',
+    subsections: [
+      {
+        id: 'overview',
+        title: 'Setting up',
+        content: (
+          <>
+            <P>
+              Choose an illustrator in <strong className="text-foreground/75">Settings → Image Generation</strong>:
+              an OpenRouter provider and one of its image models. Until both are set, passages don't offer
+              Illustrate at all.
+            </P>
+            <P>
+              The <strong className="text-foreground/75">House style</strong> belongs to the story: a medium,
+              palette or era that every illustration shares. It goes at the start or the end of each prompt, in
+              every mode, so the book keeps one look. Switch it off for a single run in Image Generation.
+            </P>
+            <P>
+              <strong className="text-foreground/75">References</strong> are images sent along with the prompt
+              to steer likeness and look. See <em>References</em> below.
+            </P>
+          </>
+        ),
+      },
+      {
+        id: 'modes',
+        title: 'Automatic, Guided, Freeform',
+        content: (
+          <>
+            <P>
+              Click a passage and choose <strong className="text-foreground/75">Illustrate</strong>.
+            </P>
+            <P>
+              <strong className="text-foreground/75">Automatic</strong> has the librarian pick the moment and
+              write the brief from the passage and the characters in it, then draws one image and puts it on
+              the page.
+            </P>
+            <P>
+              <strong className="text-foreground/75">Guided</strong> opens Image Generation on the passage. Add a
+              direction (a moment, a framing, a mood) on top of the librarian's reading, pick a frame and how
+              many drafts to draw.
+            </P>
+            <P>
+              <strong className="text-foreground/75">Freeform</strong> sends your prompt as written, plus the
+              house style if it's on.
+              <em> Draft from the passage</em> gives you the librarian's brief to edit.
+            </P>
+            <Tip>Not right? Regenerate draws again from the same brief; the pen icon moves the brief into Freeform so you can change it.</Tip>
+          </>
+        ),
+      },
+      {
+        id: 'studio',
+        title: 'Image Generation',
+        content: (
+          <>
+            <P>
+              <strong className="text-foreground/75">Image Generation</strong>, under Story setup in the sidebar, draws for any fragment,
+              not just passages: a portrait or a character sheet for a character, a location for a place, an
+              object, or anything from your direction alone. The <em>Generate</em> link under a fragment's
+              Visual section opens it on that fragment.
+            </P>
+            <P>
+              Pick a <strong className="text-foreground/75">subject</strong> and a{' '}
+              <strong className="text-foreground/75">kind</strong>; the librarian reads the subject's notes and
+              writes a brief for that kind. A character sheet shows the same person from the front, side and
+              back, which makes a strong reference image for later portraits and scenes.
+            </P>
+          </>
+        ),
+      },
+      {
+        id: 'references',
+        title: 'References',
+        content: (
+          <>
+            <P>
+              References are images sent to the model alongside the prompt, so a character looks like
+              themselves from one image to the next. Only some image models take them, and each takes a
+              limit; the count beside <em>References</em> shows how many this model accepts.
+            </P>
+            <P>
+              <strong className="text-foreground/75">Where they come from.</strong> Any fragment with an image
+              attached (a character's portrait, a place, an object) can be a reference. The story can also keep
+              its own set in <strong className="text-foreground/75">Settings → Image Generation</strong>: a palette
+              card, a character sheet, a place. Those are labelled <em>Style</em> and go with every illustration.
+            </P>
+            <P>
+              <strong className="text-foreground/75">What's picked for you.</strong> When you open Image Generation
+              on a passage or fragment, characters in it who have an image are chosen first, then the story's
+              references, up to the model's limit. Remove any with the × on its thumbnail, or <em>Clear</em> to
+              send none.
+            </P>
+            <P>
+              <strong className="text-foreground/75">Adding references.</strong> <em>Add references</em> opens
+              the picker, sectioned into <em>Mentioned in this passage</em>, <em>Story references</em>, then characters,
+              places and other kinds. Each fragment is one row with its images beside it; tap a thumbnail to add
+              or remove it. Sections fold away, and with many fragments only the first two start open. Type in
+              the search box to find a fragment by name across every section.
+            </P>
+            <P>
+              <strong className="text-foreground/75">Order matters.</strong> The numbers on the chosen thumbnails
+              are the order they're sent. When a model takes fewer than you've chosen, or weighs earlier images
+              more, the first ones win, so put the likeness that matters most first.
+            </P>
+            <Tip>A character sheet (front, side and back on one image) makes the strongest reference for a recurring character. Draw one in Image Generation with the Character sheet kind and keep it on the character.</Tip>
+            <Tip>Once the model's limit is reached, the other thumbnails dim. Remove one to swap it for another.</Tip>
+          </>
+        ),
+      },
+      {
+        id: 'keeping',
+        title: 'Keeping images',
+        content: (
+          <>
+            <P>
+              <strong className="text-foreground/75">Keep</strong> saves a draft as an image fragment and links it
+              to its subject. The arrow beside it makes it the subject's cover, attaches it to another fragment,
+              or keeps it in Media only. Drafts you haven't kept stay in Image Generation until you discard them.
+            </P>
+            <P>
+              A passage can carry several images. The first is its cover plate; the rest sit in a filmstrip
+              under it. From the plate's controls you can make the shown image the cover, or remove it from the
+              passage (it stays in your image library).
             </P>
           </>
         ),
@@ -1420,17 +1584,22 @@ return rules.map(r => r.content).join('\\n')`}</div>
       },
       {
         id: 'providers',
-        title: 'Model providers',
+        title: 'Providers and Models',
         content: (
           <>
             <P>
               Errata supports multiple model providers. Each provider has an API endpoint and key.
-              Settings exposes namespace-level model roles for generation, librarian, character chat,
-              and direction suggestions. Individual agents can still override provider, model, and
-              temperature from the Agents panel.
+              <strong className="text-foreground/75"> Settings → Providers and Models</strong> sets a provider,
+              model and temperature per role: generation, librarian, character chat, direction suggestions
+              and story setup. Individual agents can still override them from the Agents panel.
             </P>
             <P>
-              Add or edit providers through the Manage Providers panel in Settings. OpenAI-compatible
+              The model picker is searchable. OpenRouter models show their context length and price per
+              million input / output tokens. <em>Inherit</em> shows the model the role will actually use;
+              for providers that don&apos;t list every model, type the id and choose <em>Use</em>.
+            </P>
+            <P>
+              Add or edit providers with <em>Manage</em> at the top of the section. OpenAI-compatible
               endpoints can be used as long as the provider returns compatible chat completions.
               Choose Google Gemini to use Gemini models through Google&apos;s native Generative Language
               API, including native model discovery and tool calling.

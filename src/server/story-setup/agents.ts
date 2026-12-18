@@ -1,6 +1,6 @@
 import { z } from 'zod/v4'
-import { ChatMessageSchema } from '@/lib/chat-message'
 import { agentRegistry } from '../agents/registry'
+import { ChatTranscriptMessageSchema } from '../agents/tool-record'
 import { agentBlockRegistry } from '../agents/agent-block-registry'
 import { modelRoleRegistry } from '../agents/model-role-registry'
 import { instructionRegistry } from '../instructions'
@@ -9,7 +9,7 @@ import { STORY_SETUP_SYSTEM_PROMPT, buildStorySetupPreviewContext, createStorySe
 import { storySetupChat } from './chat'
 
 const StorySetupChatInputSchema = z.object({
-  messages: z.array(ChatMessageSchema),
+  messages: z.array(ChatTranscriptMessageSchema),
 })
 
 declare module '../agents/agent-instance' {
@@ -43,7 +43,7 @@ export function registerStorySetupAgents(): void {
     displayName: 'Story Setup',
     description: 'Helps the writer shape an idea before creating starter fragments.',
     createDefaultBlocks: createStorySetupBlocks,
-    availableTools: ['updateStorySetup'],
+    availableTools: ['updateStorySetup', 'keepSetupImage'],
     buildPreviewContext: buildStorySetupPreviewContext,
   })
 

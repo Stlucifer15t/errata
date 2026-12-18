@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { onOpenSettings, takePendingSettingsSection } from '@/lib/settings-nav'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -104,11 +105,42 @@ export function SettingsView({
     if (visible) panelRef.current?.focus()
   }, [visible])
 
-  const jump = (id: string) => {
-    clickLockRef.current = Date.now() + 700
+  // Native smooth scroll is slow and its speed can't be set, so tween it by hand.
+  const scrollAnimRef = useRef(0)
+  const jump = (id: string, behavior: 'smooth' | 'instant' = 'smooth') => {
+    const root = scrollRef.current
+    const el = root?.querySelector<HTMLElement>(`#${CSS.escape(id)}`)
+    clickLockRef.current = Date.now() + 400
     setActiveId(id)
-    scrollRef.current?.querySelector(`#${CSS.escape(id)}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (!root || !el) return
+    cancelAnimationFrame(scrollAnimRef.current)
+    const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0
+    const max = root.scrollHeight - root.clientHeight
+    const to = Math.min(max, Math.max(0, el.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop - margin))
+    const from = root.scrollTop
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (behavior === 'instant' || reduce || Math.abs(to - from) < 2) { root.scrollTop = to; return }
+    const duration = 180
+    const start = performance.now()
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / duration)
+      const eased = 1 - Math.pow(1 - t, 3)
+      root.scrollTop = from + (to - from) * eased
+      if (t < 1) scrollAnimRef.current = requestAnimationFrame(step)
+    }
+    scrollAnimRef.current = requestAnimationFrame(step)
   }
+
+  // Opened from a link that names a section: land on it.
+  useEffect(() => {
+    if (!visible) return
+    const land = (id: string) => requestAnimationFrame(() => jump(id, 'instant'))
+    const pendingId = takePendingSettingsSection()
+    if (pendingId) land(pendingId)
+    // Already open: a later link should still move to its section.
+    return onOpenSettings((id) => { takePendingSettingsSection(); land(id) })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible])
 
   if (typeof document === 'undefined') return null
 
@@ -137,7 +169,7 @@ export function SettingsView({
         tabIndex={-1}
         onTransitionEnd={(e) => { if (e.target === e.currentTarget) onTransitionEnd() }}
         className={cn(
-          'fixed inset-y-0 left-0 z-50 flex w-full flex-col border-r border-border/50 bg-background shadow-[8px_0_40px_-12px_rgba(0,0,0,0.35)] outline-none',
+          'fixed inset-y-0 left-0 z-50 flex w-full flex-col border-r border-border/50 bg-background pt-safe pb-safe pl-safe shadow-[8px_0_40px_-12px_rgba(0,0,0,0.35)] outline-none',
           'sm:w-[min(46rem,55vw)]',
           'transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
           visible ? 'translate-x-0' : '-translate-x-full',

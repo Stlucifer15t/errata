@@ -8,7 +8,7 @@ export { stories } from './stories'
 export { fragments } from './fragments'
 export { generation } from './generation'
 export { librarian } from './librarian'
-export { config } from './config'
+export { config, type OpenRouterCatalogModel, type ConnectionTestResult } from './config'
 export { proseChain } from './prose-chain'
 export { plugins } from './plugins'
 export { settings } from './settings'
@@ -23,10 +23,29 @@ export { folders } from './folders'
 export { sharing } from './sharing'
 export { erratanet } from './erratanet'
 export { storySetup } from './story-setup'
+export { attachments } from './attachments'
+export { images, draftImageUrl } from './images'
+export type {
+  IllustrationMode,
+  ImageModelInfo,
+  ImagePrice,
+  ReferenceImage,
+  ReferenceSource,
+  ReferenceCatalog,
+  ImageKind,
+  DraftBatch,
+  DraftImage,
+  ImageGenerationConfig,
+  ImageGenerationStatus,
+  GeneratedImage,
+  GenerateIllustrationsResult,
+} from './images'
+export type { UploadedAttachment, ModelImageCapability } from './attachments'
 export type {
   StorySetupChecklistItem,
   StorySetupChecklistKey,
   StorySetupDraftFragment,
+  KeptStorySetupImage,
   StorySetupMessage,
   StorySetupPlan,
   StorySetupResult,
@@ -55,6 +74,8 @@ import { folders } from './folders'
 import { sharing } from './sharing'
 import { erratanet } from './erratanet'
 import { storySetup } from './story-setup'
+import { attachments } from './attachments'
+import { images } from './images'
 
 export const api = {
   stories,
@@ -76,4 +97,6 @@ export const api = {
   sharing,
   erratanet,
   storySetup,
+  attachments,
+  images,
 }

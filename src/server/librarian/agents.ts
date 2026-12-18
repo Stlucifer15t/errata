@@ -1,5 +1,5 @@
 import { z } from 'zod/v4'
-import { ChatMessageSchema } from '@/lib/chat-message'
+import { ChatTranscriptMessageSchema } from '../agents/tool-record'
 import { agentRegistry } from '../agents/registry'
 import { agentBlockRegistry } from '../agents/agent-block-registry'
 import { modelRoleRegistry } from '../agents/model-role-registry'
@@ -39,7 +39,7 @@ const RefineInputSchema = z.object({
 })
 
 const ChatInputSchema = z.object({
-  messages: z.array(ChatMessageSchema),
+  messages: z.array(ChatTranscriptMessageSchema),
   maxSteps: z.int().positive().optional(),
 })
 

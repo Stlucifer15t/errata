@@ -1,5 +1,4 @@
 import { z } from 'zod/v4'
-import { ChatMessageSchema } from '@/lib/chat-message'
 import type {
   StorySetupChecklistItem,
   StorySetupDraftFragment,
@@ -12,7 +11,17 @@ interface StorageLike {
 }
 
 const StorySetupSessionSchema = z.object({
-  messages: z.array(ChatMessageSchema),
+  messages: z.array(z.object({
+    role: z.enum(['user', 'assistant']),
+    content: z.string(),
+    toolCalls: z.array(z.object({
+      toolName: z.string(),
+      args: z.record(z.string(), z.unknown()).optional(),
+      result: z.unknown().optional(),
+      error: z.string().optional(),
+    })).optional(),
+    images: z.array(z.string()).optional(),
+  })),
   checklist: z.array(z.object({
     key: z.enum(['starting-point', 'premise', 'characters', 'goal', 'setting', 'voice', 'opening']),
     status: z.enum(['missing', 'partial', 'covered']),
@@ -25,6 +34,7 @@ const StorySetupSessionSchema = z.object({
     name: z.string(),
     description: z.string(),
     content: z.string(),
+    imageId: z.string().optional(),
   })),
 })
 
@@ -50,29 +60,9 @@ export function readStorySetupSession(storage: StorageLike, storyId: string): St
 }
 
 export function writeStorySetupSession(storage: StorageLike, storyId: string, session: StorySetupSession): void {
-  const key = sessionKey(storyId)
   try {
-    storage.setItem(key, JSON.stringify(session))
+    storage.setItem(sessionKey(storyId), JSON.stringify(session))
   } catch {
-    // Keep the text transcript if image data pushes localStorage over its quota.
-    const textOnlySession: StorySetupSession = {
-      ...session,
-      messages: session.messages.map((message) => {
-        if (!message.images?.length) return message
-        const imageNote = message.images
-          .map(image => `[Image ${image.name} was not retained in this browser session.]`)
-          .join('\n')
-        return {
-          role: message.role,
-          content: [message.content, imageNote].filter(Boolean).join('\n'),
-        }
-      }),
-    }
-
-    try {
-      storage.setItem(key, JSON.stringify(textOnlySession))
-    } catch {
-      // Setup remains usable if browser storage is unavailable or full.
-    }
+    // Setup remains usable if browser storage is unavailable or full.
   }
 }

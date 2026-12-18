@@ -1,17 +1,28 @@
 import { useState, useEffect, useRef, useMemo, memo } from 'react'
+import { createPortal } from 'react-dom'
+import { useIsCoarsePointer } from '@/hooks/use-mobile'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type Fragment, type ProseChainEntry } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { StreamMarkdown } from '@/components/ui/stream-markdown'
 import { ChevronRail } from './ChevronRail'
 import { ProseImageHeader } from './ProseImageHeader'
-import { resolveHeaderImage } from '@/lib/fragment-visuals'
+import { resolveHeaderImages } from '@/lib/fragment-visuals'
+import { IllustrateChooser } from '@/components/illustration/IllustrateChooser'
+import { PendingPlate } from '@/components/illustration/parts'
+import {
+  useImageGenerationStatus,
+  useIllustrateState,
+  openImageStudio,
+  runAutoIllustration,
+  dismissAutoIllustration,
+} from '@/lib/illustrate'
 import { GenerationThoughts } from './GenerationThoughts'
 import { ProseInlineEditor } from './ProseInlineEditor'
 import { anchorFromPoint, resolveCaretOffset } from '@/lib/prose-caret'
 import { type ThoughtStep } from './InlineGenerationInput'
 import { buildAnnotationHighlighter, formatDialogue, composeTextTransforms, stripEmphasisInDialogue, type Annotation } from '@/lib/character-mentions'
-import { RefreshCw, Undo2, PenLine, Bug, Trash2, GitBranch, MessageSquare, ChevronDown, ChevronLeft, ChevronRight, Info, BookOpen, Volume2, Square } from 'lucide-react'
+import { RefreshCw, Undo2, PenLine, Bug, Trash2, GitBranch, MessageSquare, ChevronDown, ChevronLeft, ChevronRight, Info, BookOpen, Volume2, Square, ImagePlus } from 'lucide-react'
 import { Caption } from '@/components/ui/prose-text'
 import { useConfirm } from '@/components/ui/confirm-dialog'
 import { useTtsSettings, useIsReadingFragment, playFragment, stopTts, resolveReadAloudText } from '@/lib/tts'
@@ -143,7 +154,7 @@ export const ProseBlock = memo(function ProseBlock({
     select: (s) => s.settings.expandThoughtsByDefault,
   })
   const confirm = useConfirm()
-  const [actionMode, setActionMode] = useState<'regenerate' | null>(null)
+  const [actionMode, setActionMode] = useState<'regenerate' | 'illustrate' | null>(null)
   const [showUndo, setShowUndo] = useState(false)
   const [isStreamingAction, setIsStreamingAction] = useState(false)
   const [streamedActionText, setStreamedActionText] = useState('')
@@ -160,6 +171,9 @@ export const ProseBlock = memo(function ProseBlock({
   const [promptExpanded, setPromptExpanded] = useState(false)
   const [promptOverflows, setPromptOverflows] = useState(false)
   const blockRef = useRef<HTMLDivElement>(null)
+  // On touch the OS selection bar (Copy/Translate/…) is drawn above a selection,
+  // right where the toolbar would float — so dock the toolbar to the bottom.
+  const isCoarsePointer = useIsCoarsePointer()
   const actionPanelRef = useRef<HTMLDivElement>(null)
   const actionInputRef = useRef<HTMLTextAreaElement>(null)
   const promptInputRef = useRef<HTMLTextAreaElement>(null)
@@ -185,8 +199,10 @@ export const ProseBlock = memo(function ProseBlock({
     const el = promptTextRef.current
     if (!el) return
     const check = () => setPromptOverflows(el.scrollWidth > el.clientWidth + 1)
-    check()
-    if (typeof ResizeObserver === 'undefined') return
+    // ResizeObserver reports once right after layout, so there's no need to
+    // read geometry synchronously on mount (that forces a layout per passage
+    // as the virtualized list mounts rows during scrolling).
+    if (typeof ResizeObserver === 'undefined') { check(); return }
     const ro = new ResizeObserver(check)
     ro.observe(el)
     return () => ro.disconnect()
@@ -196,7 +212,9 @@ export const ProseBlock = memo(function ProseBlock({
   useEffect(() => {
     if (!showActions && !actionMode && !editingPrompt) return
     const handler = (e: MouseEvent) => {
-      if (blockRef.current && !blockRef.current.contains(e.target as Node)) {
+      const target = e.target as Node
+      if (actionPanelRef.current?.contains(target)) return
+      if (blockRef.current && !blockRef.current.contains(target)) {
         setShowActions(false)
         setActionMode(null)
         setActionInput('')
@@ -486,11 +504,21 @@ export const ProseBlock = memo(function ProseBlock({
     return formatDialogue
   }, [mentionsEnabled, annotations, onClickMention, mentionColors])
 
-  // Resolve a linked image for the passage header (first image visual ref).
-  const headerImage = useMemo(
-    () => (mediaById ? resolveHeaderImage(fragment, mediaById) : null),
+  // Linked images: the first is the passage's cover plate, the rest its filmstrip.
+  const headerImages = useMemo(
+    () => (mediaById ? resolveHeaderImages(fragment, mediaById) : []),
     [fragment, mediaById],
   )
+
+  const { data: imageStatus } = useImageGenerationStatus()
+  const canIllustrate = !!imageStatus?.available
+  const autoRun = useIllustrateState((s) => s.auto[fragment.id])
+  const chooseIllustration = (mode: 'auto' | 'guided' | 'freeform') => {
+    setActionMode(null)
+    setShowActions(false)
+    if (mode === 'auto') void runAutoIllustration(queryClient, storyId, fragment.id)
+    else openImageStudio(storyId, { subjectId: fragment.id, kind: 'scene', mode })
+  }
 
   return (
     <div ref={blockRef} className="group relative mb-6" data-prose-index={displayIndex} data-component-id={`prose-${fragment.id}-block`}>
@@ -502,9 +530,24 @@ export const ProseBlock = memo(function ProseBlock({
       )}
 
       {/* Linked image — framed plate at the top of the passage */}
-      {headerImage && (
-        <ProseImageHeader storyId={storyId} fragment={fragment} header={headerImage} />
-      )}
+      {headerImages.length > 0 ? (
+        <ProseImageHeader
+          storyId={storyId}
+          fragment={fragment}
+          images={headerImages}
+          pending={autoRun?.status === 'running'}
+          pendingError={autoRun?.status === 'error' ? autoRun.error : undefined}
+          onRetryPending={() => void runAutoIllustration(queryClient, storyId, fragment.id)}
+          onDismissPending={() => dismissAutoIllustration(fragment.id)}
+        />
+      ) : autoRun ? (
+        <PendingPlate
+          aspect={imageStatus?.config.defaultAspectRatio}
+          error={autoRun.status === 'error' ? autoRun.error : undefined}
+          onRetry={() => void runAutoIllustration(queryClient, storyId, fragment.id)}
+          onDismiss={() => dismissAutoIllustration(fragment.id)}
+        />
+      ) : null}
 
       {/* User prompt header — left-aligned accent bar, display font, inline editable */}
       {fragment.description && (
@@ -694,15 +737,32 @@ export const ProseBlock = memo(function ProseBlock({
       </div>
       )}
 
-      {/* Action toolbar — compact pill near click point */}
-      {(showActions || actionMode) && !isStreamingAction && !editingContent && (
+      {/* Action toolbar — compact pill near click point (mouse), docked to the bottom (touch).
+          Docked is portaled: the virtualized chain's transformed ancestors would trap `fixed`. */}
+      {(showActions || actionMode) && !isStreamingAction && !editingContent && (() => {
+        const toolbar = (
         <div
           ref={actionPanelRef}
-          className="absolute left-0 right-0 z-10 flex justify-center animate-in fade-in zoom-in-95 duration-150"
-          style={toolbarPlacement(clickY)}
+          className={isCoarsePointer
+            ? 'fixed inset-x-0 bottom-0 z-50 flex justify-center animate-in fade-in slide-in-from-bottom-2 duration-150'
+            : 'absolute left-0 right-0 z-10 flex justify-center animate-in fade-in zoom-in-95 duration-150'}
+          style={isCoarsePointer
+            ? {
+                paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.75rem)',
+                paddingLeft: 'calc(env(safe-area-inset-left, 0px) + 0.75rem)',
+                paddingRight: 'calc(env(safe-area-inset-right, 0px) + 0.75rem)',
+              }
+            : toolbarPlacement(clickY)}
           data-component-id="prose-block-actions"
+          data-docked={isCoarsePointer || undefined}
         >
-          {actionMode ? (
+          {actionMode === 'illustrate' ? (
+            <IllustrateChooser
+              onChoose={chooseIllustration}
+              onBack={() => { setActionMode(null); setShowActions(true) }}
+              busy={autoRun?.status === 'running'}
+            />
+          ) : actionMode ? (
             /* Regenerate input — inline textarea */
             <div className="w-full max-w-md rounded-xl border border-border/40 bg-popover/95 backdrop-blur-md shadow-lg shadow-black/[0.06] overflow-hidden">
               <textarea
@@ -876,6 +936,16 @@ export const ProseBlock = memo(function ProseBlock({
                     Analyze
                   </button>
                 )}
+                {canIllustrate && (
+                  <button
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[0.6875rem] text-muted-foreground hover:text-foreground hover:bg-accent/60 transition-all"
+                    onClick={() => { setActionMode('illustrate'); setShowActions(false) }}
+                    data-component-id={`prose-${fragment.id}-illustrate`}
+                  >
+                    <ImagePlus className="size-3.5" />
+                    Illustrate
+                  </button>
+                )}
                 <button
                   aria-disabled={!ttsSettings.enabled || undefined}
                   title={ttsSettings.enabled ? undefined : 'Enable Read aloud in Settings to use this'}
@@ -917,7 +987,9 @@ export const ProseBlock = memo(function ProseBlock({
             </div>
           )}
         </div>
-      )}
+        )
+        return isCoarsePointer ? createPortal(toolbar, document.body) : toolbar
+      })()}
 
       {showUndo && (
         <div className="flex items-center gap-2 mt-1 px-4">

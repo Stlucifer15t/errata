@@ -1,3 +1,4 @@
+import { useIsCoarsePointer } from '@/hooks/use-mobile'
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type ChatEvent, type Fragment } from '@/lib/api'
@@ -7,16 +8,19 @@ import { Textarea } from '@/components/ui/textarea'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Send, Loader2 } from 'lucide-react'
 import { Caption, EmptyHint } from '@/components/ui/prose-text'
-import { ChatImagePicker } from '@/components/chat/ChatImagePicker'
 import {
   AssistantMessageView,
-  UserMessageView,
   type AssistantMessage,
   type ChatMessage,
 } from '@/components/chat/ChatMessageParts'
-import type { ChatImageAttachment } from '@/lib/chat-image'
 import { CharacterAvatar } from '@/components/shared/CharacterAvatar'
 import { ChatConfig } from './ChatConfig'
+import {
+  useImageAttachments,
+  AttachmentTray,
+  AttachImageButton,
+  MessageImages,
+} from '@/components/chat/image-attachments'
 import { ConversationList } from './ConversationList'
 
 interface CharacterChatViewProps {
@@ -37,10 +41,10 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
-  const [pendingImages, setPendingImages] = useState<ChatImageAttachment[]>([])
   const [isStreaming, setIsStreaming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [showConversations, setShowConversations] = useState(false)
+  const attachments = useImageAttachments({ storyId, role: 'character-chat.chat' })
 
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -114,7 +118,6 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
     setCharacterId(id)
     setConversationId(null)
     setMessages([])
-    setPendingImages([])
     setError(null)
   }, [])
 
@@ -122,7 +125,6 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
   const startNewConversation = useCallback(() => {
     setConversationId(null)
     setMessages([])
-    setPendingImages([])
     setError(null)
     setShowConversations(false)
     textareaRef.current?.focus()
@@ -144,13 +146,8 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
             ...(m.reasoning ? { reasoning: m.reasoning } : {}),
           }
         }
-        return {
-          role: 'user' as const,
-          content: m.content,
-          ...(m.images?.length ? { images: m.images } : {}),
-        }
+        return { role: 'user' as const, content: m.content, ...(m.images?.length ? { images: m.images } : {}) }
       }))
-      setPendingImages([])
       setError(null)
       setShowConversations(false)
     } catch (err) {
@@ -161,17 +158,14 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
   // Send a message
   const handleSend = useCallback(async () => {
     const text = input.trim()
-    if ((!text && pendingImages.length === 0) || isStreaming || !characterId) return
+    const images = attachments.readyIds
+    if ((!text && images.length === 0) || isStreaming || !characterId || attachments.isUploading) return
 
     setInput('')
-    setPendingImages([])
     setError(null)
+    attachments.clear()
 
-    const userMessage: ChatMessage = {
-      role: 'user',
-      content: text,
-      ...(pendingImages.length > 0 ? { images: pendingImages } : {}),
-    }
+    const userMessage: ChatMessage = { role: 'user', content: text, ...(images.length ? { images } : {}) }
     const updatedMessages = [...messages, userMessage]
     setMessages(updatedMessages)
 
@@ -179,6 +173,10 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
     const emptyAssistant: AssistantMessage = { role: 'assistant', content: '' }
     setMessages([...updatedMessages, emptyAssistant])
     setIsStreaming(true)
+
+    // Accumulated assistant reply. Declared outside try so a failed or
+    // aborted stream can keep whatever already streamed.
+    let currentAssistant: AssistantMessage = emptyAssistant
 
     try {
       // Create conversation on first message if needed
@@ -193,7 +191,6 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
         setConversationId(conv.id)
       }
 
-      // Include image attachments with their original user turns.
       const apiMessages = updatedMessages.map((m) => ({
         role: m.role,
         content: m.content,
@@ -203,9 +200,6 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
       const stream = await api.characterChat.chat(storyId, activeConvId, apiMessages)
       const reader = stream.getReader()
 
-      const currentAssistantRef: { current: AssistantMessage } = { current: { role: 'assistant', content: '' } }
-      const currentAssistant = currentAssistantRef.current
-
       while (true) {
         const { done, value } = await reader.read()
         if (done) break
@@ -214,29 +208,29 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
 
         switch (event.type) {
           case 'text':
-            currentAssistantRef.current = {
-              ...currentAssistantRef.current,
-              content: currentAssistantRef.current.content + (event.text ?? ''),
+            currentAssistant = {
+              ...currentAssistant,
+              content: currentAssistant.content + (event.text ?? ''),
             }
             break
           case 'reasoning':
-            currentAssistantRef.current = {
-              ...currentAssistantRef.current,
-              reasoning: (currentAssistantRef.current.reasoning ?? '') + (event.text ?? ''),
+            currentAssistant = {
+              ...currentAssistant,
+              reasoning: (currentAssistant.reasoning ?? '') + (event.text ?? ''),
             }
             break
           case 'tool-call': {
-            const existing = currentAssistantRef.current.toolCalls ?? []
-            currentAssistantRef.current = {
-              ...currentAssistantRef.current,
+            const existing = currentAssistant.toolCalls ?? []
+            currentAssistant = {
+              ...currentAssistant,
               toolCalls: [...existing, { id: event.id, toolName: event.toolName, args: event.args ?? {} }],
             }
             break
           }
           case 'tool-result': {
-            const calls = currentAssistantRef.current.toolCalls ?? []
-            currentAssistantRef.current = {
-              ...currentAssistantRef.current,
+            const calls = currentAssistant.toolCalls ?? []
+            currentAssistant = {
+              ...currentAssistant,
               toolCalls: calls.map((tc) =>
                 tc.id === event.id ? { ...tc, result: event.result } : tc,
               ),
@@ -247,10 +241,10 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
             break
         }
 
-        setMessages([...updatedMessages, currentAssistantRef.current])
+        setMessages([...updatedMessages, currentAssistant])
       }
 
-      setMessages([...updatedMessages, currentAssistantRef.current])
+      setMessages([...updatedMessages, currentAssistant])
 
       // Invalidate conversation list
       await queryClient.invalidateQueries({ queryKey: ['character-chat-conversations', storyId] })
@@ -258,8 +252,8 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
       setError(err instanceof Error ? err.message : 'Chat failed')
       // Keep any partial assistant content that streamed before the failure
       // (or user abort) instead of silently dropping the message.
-      if (currentAssistantRef.current.content.trim() || currentAssistantRef.current.toolCalls?.length) {
-        setMessages([...updatedMessages, currentAssistantRef.current])
+      if (currentAssistant.content.trim() || currentAssistant.toolCalls?.length) {
+        setMessages([...updatedMessages, currentAssistant])
         await queryClient.invalidateQueries({ queryKey: ['character-chat-conversations', storyId] })
       } else {
         setMessages(updatedMessages)
@@ -268,14 +262,16 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
       setIsStreaming(false)
       textareaRef.current?.focus()
     }
-  }, [input, pendingImages, isStreaming, characterId, messages, conversationId, storyId, persona, storyPointId, queryClient])
+  }, [input, isStreaming, characterId, messages, conversationId, storyId, persona, storyPointId, queryClient, attachments])
 
+  // Touch keyboards have no Shift+Enter: Enter makes a new line, the button sends.
+  const isCoarsePointer = useIsCoarsePointer()
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !isCoarsePointer) {
       e.preventDefault()
       handleSend()
     }
-  }, [handleSend])
+  }, [handleSend, isCoarsePointer])
 
   return (
     <div className="flex flex-col h-full relative" data-component-id="character-chat-view">
@@ -370,7 +366,10 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
                       </div>
                     </div>
                   ) : (
-                    <UserMessageView message={msg} />
+                    <>
+                      <MessageImages storyId={storyId} ids={msg.images} className={msg.content ? 'mb-2' : ''} />
+                      {msg.content && <div className="break-words whitespace-pre-wrap">{msg.content}</div>}
+                    </>
                   )}
                 </div>
               </div>
@@ -389,14 +388,20 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
 
       {/* Input */}
       <div className="border-t border-border/20 bg-card/20">
-        <div className="max-w-2xl mx-auto px-4 py-3 space-y-2">
-          <ChatImagePicker images={pendingImages} onChange={setPendingImages} disabled={isStreaming || !characterId} />
+        <div
+          className="max-w-2xl mx-auto px-4 py-3"
+          onDragOver={attachments.handleDragOver}
+          onDrop={attachments.handleDrop}
+        >
+          <AttachmentTray attachments={attachments} className="mb-2" />
           <div className="flex gap-2 items-end">
+            <AttachImageButton attachments={attachments} disabled={isStreaming || !characterId} className="size-9" />
             <Textarea
               ref={textareaRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
+              onPaste={attachments.handlePaste}
               placeholder={
                 selectedCharacter
                   ? `Say something to ${selectedCharacter.name}...`
@@ -412,7 +417,7 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
             <Button
               size="icon"
               className="size-9 shrink-0"
-              disabled={(!input.trim() && pendingImages.length === 0) || isStreaming || !characterId}
+              disabled={(!input.trim() && attachments.readyIds.length === 0) || isStreaming || !characterId || attachments.isUploading}
               onClick={handleSend}
               data-component-id="character-chat-send"
             >
@@ -424,9 +429,11 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
             </Button>
           </div>
 
-          <p className="text-[0.625rem] text-muted-foreground text-center mt-2">
-            Enter to send · Shift+Enter for newline
-          </p>
+          {!isCoarsePointer && (
+            <p className="text-[0.625rem] text-muted-foreground text-center mt-2">
+              Enter to send · Shift+Enter for newline
+            </p>
+          )}
         </div>
       </div>
 

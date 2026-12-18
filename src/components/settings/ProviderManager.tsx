@@ -1,16 +1,19 @@
 import { useCallback, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, type ProviderConfigSafe } from '@/lib/api'
+import { api, type ProviderConfigSafe, type ConnectionTestResult } from '@/lib/api'
+import { ConnectionTestNote } from './ConnectionTestResult'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { Plus, Trash2, Star, Pencil, RefreshCw, Loader2, X, ArrowLeft, Minus, Zap, Copy, KeyRound } from 'lucide-react'
+import { Plus, Trash2, Star, RefreshCw, Loader2, X, ArrowLeft, Minus, Zap, Copy, KeyRound } from 'lucide-react'
 import { EmptyHint, Hint } from '@/components/ui/prose-text'
+import { SegmentedControl } from './primitives'
+import { OpenRouterModelInput, isOpenRouterTarget } from './OpenRouterModelInput'
 
 const PRESETS = {
   deepseek: { name: 'DeepSeek', baseURL: 'https://api.deepseek.com', defaultModel: 'deepseek-v4-flash', models: ['deepseek-v4-flash', 'deepseek-v4-pro'] },
   openai: { name: 'OpenAI', baseURL: 'https://api.openai.com/v1', defaultModel: 'gpt-5.2' },
   anthropic: { name: 'Anthropic', baseURL: 'https://api.anthropic.com/v1', defaultModel: 'claude-opus-4-6' },
-  gemini: { name: 'Google Gemini', baseURL: 'https://generativelanguage.googleapis.com/v1beta', defaultModel: 'gemini-3.5-flash', models: ['gemini-3.5-flash', 'gemini-3.1-pro-preview', 'gemini-2.5-flash'] },
+  gemini: { name: 'Google Gemini', baseURL: 'https://generativelanguage.googleapis.com/v1beta', defaultModel: 'gemini-3.8-flash', models: ['gemini-3.8-flash', 'gemini-4-argon', 'gemini-3.5-flash', 'gemini-2.5-flash'] },
   kimi: { name: 'Kimi', baseURL: 'https://api.moonshot.ai/v1', defaultModel: 'kimi-k2.5' },
   'kimi-code': { name: 'Kimi Code', baseURL: 'https://api.kimi.com/coding/v1', defaultModel: 'kimi-for-coding' },
   openrouter: { name: 'OpenRouter', baseURL: 'https://openrouter.ai/api/v1', defaultModel: 'deepseek/deepseek-chat-v3-0324' },
@@ -30,9 +33,18 @@ interface FormState {
   temperature: string // stored as string for input; '' means unset
 }
 
-type ModelOption = { id: string; owned_by?: string; isFree?: boolean }
+type ModelOption = { id: string; owned_by?: string; isFree?: boolean; supportsImages?: boolean }
 
 const emptyForm: FormState = { preset: 'deepseek', name: 'DeepSeek', baseURL: 'https://api.deepseek.com', apiKey: '', defaultModel: 'deepseek-v4-flash', customHeaders: [], temperature: '' }
+
+/** The host part of a base URL, which says more at a glance than the full path. */
+function hostOf(baseURL: string): string {
+  try {
+    return new URL(baseURL).host
+  } catch {
+    return baseURL
+  }
+}
 
 /**
  * Compact provider list for the settings sidebar.
@@ -81,7 +93,7 @@ export function ProviderPanel({ onClose }: { onClose: () => void }) {
   const [fetchError, setFetchError] = useState<string | null>(null)
   const [useCustomModel, setUseCustomModel] = useState(false)
   const [testing, setTesting] = useState(false)
-  const [testResult, setTestResult] = useState<{ ok: boolean; reply?: string; error?: string } | null>(null)
+  const [testResult, setTestResult] = useState<ConnectionTestResult | null>(null)
   const [oauthStatus, setOauthStatus] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
   const [oauthStarting, setOauthStarting] = useState(false)
 
@@ -451,42 +463,50 @@ export function ProviderPanel({ onClose }: { onClose: () => void }) {
             {/* Default Model with fetch */}
             <div>
               <label className={labelClass}>Default Model</label>
-              <div className="flex gap-2">
-                {fetchedModels.length > 0 && !useCustomModel ? (
-                  <select
-                    value={form.defaultModel}
-                    onChange={(e) => setForm({ ...form, defaultModel: e.target.value })}
-                    className={inputClass + ' flex-1'}
+              {isOpenRouterTarget(form.preset, form.baseURL) ? (
+                <OpenRouterModelInput
+                  value={form.defaultModel}
+                  onChange={(id) => setForm({ ...form, defaultModel: id })}
+                  inputClassName={inputClass}
+                />
+              ) : (
+                <div className="flex gap-2">
+                  {fetchedModels.length > 0 && !useCustomModel ? (
+                    <select
+                      value={form.defaultModel}
+                      onChange={(e) => setForm({ ...form, defaultModel: e.target.value })}
+                      className={inputClass + ' flex-1'}
+                    >
+                      {!fetchedModels.some(m => m.id === form.defaultModel) && form.defaultModel && (
+                        <option value={form.defaultModel}>{form.defaultModel} (current)</option>
+                      )}
+                      {fetchedModels.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.id}{m.isFree ? ' (free)' : m.owned_by ? ` (${m.owned_by})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      value={form.defaultModel}
+                      onChange={(e) => setForm({ ...form, defaultModel: e.target.value })}
+                      className={inputClass + ' flex-1'}
+                      placeholder="e.g. deepseek-v4-flash"
+                    />
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-9 text-xs gap-1.5 shrink-0"
+                    onClick={handleFetchModels}
+                    disabled={fetchingModels}
                   >
-                    {!fetchedModels.some(m => m.id === form.defaultModel) && form.defaultModel && (
-                      <option value={form.defaultModel}>{form.defaultModel} (current)</option>
-                    )}
-                    {fetchedModels.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.id}{m.isFree ? ' (free)' : m.owned_by ? ` (${m.owned_by})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    value={form.defaultModel}
-                    onChange={(e) => setForm({ ...form, defaultModel: e.target.value })}
-                    className={inputClass + ' flex-1'}
-                    placeholder="e.g. deepseek-v4-flash"
-                  />
-                )}
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-9 text-xs gap-1.5 shrink-0"
-                  onClick={handleFetchModels}
-                  disabled={fetchingModels}
-                >
-                  {fetchingModels ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
-                  Fetch Models
-                </Button>
-              </div>
+                    {fetchingModels ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
+                    Fetch Models
+                  </Button>
+                </div>
+              )}
               {(() => {
                 const suggested = (PRESETS[form.preset as keyof typeof PRESETS] as { models?: readonly string[] } | undefined)?.models ?? []
                 return suggested.length > 0 ? (
@@ -505,7 +525,7 @@ export function ProviderPanel({ onClose }: { onClose: () => void }) {
                   </div>
                 ) : null
               })()}
-              {fetchedModels.length > 0 && (
+              {fetchedModels.length > 0 && !isOpenRouterTarget(form.preset, form.baseURL) && (
                 <button
                   type="button"
                   className="text-[0.6875rem] text-muted-foreground hover:text-muted-foreground mt-1 underline"
@@ -517,7 +537,7 @@ export function ProviderPanel({ onClose }: { onClose: () => void }) {
               {fetchError && (
                 <p className="text-xs text-destructive mt-1">{fetchError}</p>
               )}
-              {fetchedModels.length > 0 && !fetchError && (
+              {fetchedModels.length > 0 && !fetchError && !isOpenRouterTarget(form.preset, form.baseURL) && (
                 <p className="text-[0.6875rem] text-muted-foreground mt-1">{fetchedModels.length} models available</p>
               )}
             </div>
@@ -547,9 +567,18 @@ export function ProviderPanel({ onClose }: { onClose: () => void }) {
                 )}
               </div>
               <p className="text-[0.6875rem] text-muted-foreground mt-1">
-                Controls randomness (0 = deterministic, 2 = most creative). Leave empty for model default.
+                0 is most predictable, 2 most varied. Empty uses the model's own default.
               </p>
             </div>
+
+            {editingId && form.defaultModel && (
+              <ImageInputSetting
+                providerId={editingId}
+                modelId={form.defaultModel}
+                overrides={config?.providers.find(p => p.id === editingId)?.modelCapabilities ?? {}}
+                detected={fetchedModels.find(m => m.id === form.defaultModel)?.supportsImages}
+              />
+            )}
 
             {/* Actions */}
             <div className="flex gap-2 pt-2">
@@ -572,21 +601,13 @@ export function ProviderPanel({ onClose }: { onClose: () => void }) {
               </Button>
               <Button variant="outline" onClick={closeForm} data-component-id="provider-form-cancel">Cancel</Button>
             </div>
-            {testResult && (
-              <div className={`text-sm rounded-md p-3 mt-1 ${testResult.ok ? 'bg-emerald-500/10 text-emerald-400' : 'bg-destructive/10 text-destructive'}`}>
-                {testResult.ok ? (
-                  <p><span className="font-medium">Success:</span> {testResult.reply}</p>
-                ) : (
-                  <p><span className="font-medium">Error:</span> {testResult.error}</p>
-                )}
-              </div>
-            )}
+            {testResult && <ConnectionTestNote result={testResult} model={form.defaultModel} />}
           </div>
         </ScrollArea>
       ) : (
         /* ─── Provider List ─── */
         <ScrollArea className="flex-1">
-          <div className="max-w-2xl mx-auto p-6 space-y-2">
+          <div className="mx-auto max-w-2xl px-6 py-8">
             {providers.length === 0 && (
               <div className="text-center py-12">
                 <EmptyHint size="sm" className="mb-4">No providers configured.</EmptyHint>
@@ -597,52 +618,70 @@ export function ProviderPanel({ onClose }: { onClose: () => void }) {
               </div>
             )}
 
-            {providers.map((p) => (
-              <div key={p.id} className="flex items-center justify-between py-3 px-4 rounded-lg border border-border/30 group hover:border-border/50 transition-colors">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium">{p.name}</span>
-                    {defaultId === p.id && (
-                      <span className="text-[0.625rem] bg-primary/10 text-primary px-1.5 py-0.5 rounded-full">default</span>
-                    )}
-                    {p.preset !== 'custom' && (
-                      <span className="text-[0.625rem] text-muted-foreground">{p.preset}</span>
-                    )}
-                  </div>
-                  <div className="text-[0.6875rem] text-muted-foreground mt-0.5 flex gap-3">
-                    <span>Model: {p.defaultModel}</span>
-                    <span>URL: {p.baseURL}</span>
-                    <span>Key: {p.apiKey}</span>
-                    {p.customHeaders && Object.keys(p.customHeaders).length > 0 && (
-                      <span>{Object.keys(p.customHeaders).length} custom header{Object.keys(p.customHeaders).length !== 1 ? 's' : ''}</span>
-                    )}
-                  </div>
-                </div>
-                <div className="flex gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
-                  {defaultId !== p.id && (
-                    <Button size="sm" variant="ghost" className="h-7 w-7 p-0" title="Set as default" onClick={() => setDefaultMutation.mutate(p.id)}>
-                      <Star className="size-3.5" />
-                    </Button>
-                  )}
-                  <Button size="sm" variant="ghost" className="h-7 w-7 p-0" title="Edit" onClick={() => openEdit(p)}>
-                    <Pencil className="size-3.5" />
-                  </Button>
-                  <Button size="sm" variant="ghost" className="h-7 w-7 p-0" title="Duplicate" onClick={() => duplicateMutation.mutate(p.id)} disabled={duplicateMutation.isPending}>
-                    <Copy className="size-3.5" />
-                  </Button>
-                  <Button size="sm" variant="ghost" className="h-7 w-7 p-0 text-destructive" title="Delete" onClick={() => deleteMutation.mutate(p.id)}>
-                    <Trash2 className="size-3.5" />
-                  </Button>
-                </div>
-              </div>
-            ))}
+            {providers.length > 0 && (
+              <ul className="divide-y divide-border/40 border-y border-border/40" data-component-id="provider-list">
+                {providers.map((p) => {
+                  const isDefault = defaultId === p.id
+                  const headerCount = p.customHeaders ? Object.keys(p.customHeaders).length : 0
+                  return (
+                    <li key={p.id} className="group relative flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openEdit(p)}
+                        className="-mx-3 min-w-0 flex-1 rounded-md px-3 py-3.5 text-left transition-colors duration-150 hover:bg-primary/[0.045] focus-visible:bg-primary/[0.045] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                        data-component-id={`provider-row-${p.id}`}
+                      >
+                        <span className="flex items-baseline gap-2.5">
+                          <span className={`font-prose text-[1.0625rem] leading-tight ${p.enabled === false ? 'text-muted-foreground line-through decoration-muted-foreground/50' : 'text-foreground'}`}>
+                            {p.name}
+                          </span>
+                          {isDefault && <span className="font-prose text-[0.8125rem] italic text-primary">default</span>}
+                          {p.enabled === false && <span className="font-prose text-[0.8125rem] italic text-muted-foreground">disabled</span>}
+                        </span>
+                        <span className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2 text-[0.75rem] text-muted-foreground">
+                          <span className="min-w-0 truncate font-mono text-[0.6875rem] text-foreground/75">{p.defaultModel || 'no default model'}</span>
+                          <span aria-hidden="true" className="text-border">·</span>
+                          <span className="min-w-0 truncate" title={p.baseURL}>{hostOf(p.baseURL)}</span>
+                          <span aria-hidden="true" className="text-border">·</span>
+                          <span className="font-mono text-[0.6875rem] tracking-tight" aria-label="API key ending">{p.apiKey}</span>
+                          {headerCount > 0 && (
+                            <>
+                              <span aria-hidden="true" className="text-border">·</span>
+                              <span>{headerCount} header{headerCount !== 1 ? 's' : ''}</span>
+                            </>
+                          )}
+                        </span>
+                      </button>
+
+                      <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 [@media(pointer:coarse)]:opacity-100">
+                        {!isDefault && (
+                          <Button size="sm" variant="ghost" className="size-7 p-0 text-muted-foreground hover:text-primary" title="Make default" aria-label={`Make ${p.name} the default provider`} onClick={() => setDefaultMutation.mutate(p.id)}>
+                            <Star className="size-3.5" />
+                          </Button>
+                        )}
+                        <Button size="sm" variant="ghost" className="size-7 p-0 text-muted-foreground hover:text-foreground" title="Duplicate" aria-label={`Duplicate ${p.name}`} onClick={() => duplicateMutation.mutate(p.id)} disabled={duplicateMutation.isPending}>
+                          <Copy className="size-3.5" />
+                        </Button>
+                        <Button size="sm" variant="ghost" className="size-7 p-0 text-muted-foreground hover:text-destructive" title="Delete" aria-label={`Delete ${p.name}`} onClick={() => deleteMutation.mutate(p.id)}>
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
 
             {providers.length > 0 && (
-              <div className="pt-2">
-                <Button size="sm" variant="outline" className="gap-1.5" onClick={openAdd}>
-                  <Plus className="size-3" /> Add Provider
-                </Button>
-              </div>
+              <button
+                type="button"
+                onClick={openAdd}
+                className="-mx-3 mt-2 flex items-center gap-2 rounded-md px-3 py-2.5 text-[0.8125rem] text-muted-foreground transition-colors hover:bg-primary/[0.045] hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                data-component-id="provider-add"
+              >
+                <Plus className="size-3.5" />
+                Add provider
+              </button>
             )}
           </div>
         </ScrollArea>
@@ -700,4 +739,89 @@ export function useModelFetcher() {
   }
 
   return { models, fetching, error, fetchModels, reset }
+}
+
+type ImageMode = 'auto' | 'yes' | 'no'
+
+/**
+ * Whether a model reads pasted images. "Auto" trusts provider metadata and
+ * known model families; the override is for everything those miss. Applies
+ * immediately (it isn't part of the provider form's Save).
+ */
+function ImageInputSetting({
+  providerId,
+  modelId,
+  overrides,
+  detected,
+}: {
+  providerId: string
+  modelId: string
+  overrides: Record<string, { images?: boolean }>
+  detected?: boolean
+}) {
+  const queryClient = useQueryClient()
+  const override = overrides[modelId]?.images
+  const mode: ImageMode = override === true ? 'yes' : override === false ? 'no' : 'auto'
+  const others = Object.entries(overrides).filter(([id, cap]) => id !== modelId && typeof cap.images === 'boolean')
+
+  const mutation = useMutation({
+    mutationFn: ({ model, images }: { model: string; images: boolean | null }) =>
+      api.config.setModelImageSupport(providerId, model, images),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['global-config'] })
+      await queryClient.invalidateQueries({ queryKey: ['model-capabilities'] })
+    },
+  })
+
+  const status = mode === 'yes'
+    ? 'reads images (set by you)'
+    : mode === 'no'
+      ? 'text-only (set by you)'
+      : detected === true
+        ? 'reads images, per the provider'
+        : detected === false
+          ? 'text-only, per the provider'
+          : 'guessed from the model name'
+
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-3">
+        <label className="text-xs font-medium text-muted-foreground block">Image input</label>
+        <SegmentedControl<ImageMode>
+          value={mode}
+          disabled={mutation.isPending}
+          options={[
+            { value: 'auto', label: 'Auto' },
+            { value: 'yes', label: 'Reads images' },
+            { value: 'no', label: 'Text only' },
+          ]}
+          onChange={(next) => mutation.mutate({ model: modelId, images: next === 'auto' ? null : next === 'yes' })}
+        />
+      </div>
+      <p className="text-[0.6875rem] text-muted-foreground mt-1">
+        <span className="font-mono">{modelId}</span>: {status}. Text-only models get a note instead of the image.
+      </p>
+      {others.length > 0 && (
+        <ul className="mt-1.5 space-y-0.5">
+          {others.map(([id, cap]) => (
+            <li key={id} className="flex items-center gap-2 text-[0.6875rem] text-muted-foreground">
+              <span className="font-mono truncate">{id}</span>
+              <span>· {cap.images ? 'reads images' : 'text only'}</span>
+              <button
+                type="button"
+                className="ml-auto hover:text-foreground transition-colors"
+                disabled={mutation.isPending}
+                onClick={() => mutation.mutate({ model: id, images: null })}
+              >
+                Reset
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {mutation.error && (
+        <p className="text-[0.6875rem] text-destructive mt-1">{mutation.error.message}</p>
+      )}
+    </div>
+  )
 }

@@ -20,7 +20,8 @@ export const PROVIDER_PRESETS = {
   gemini: {
     name: 'Google Gemini',
     baseURL: 'https://generativelanguage.googleapis.com/v1beta',
-    defaultModel: 'gemini-3.5-flash',
+    defaultModel: 'gemini-3.8-flash',
+    models: ['gemini-3.8-flash', 'gemini-4-argon', 'gemini-3.5-flash', 'gemini-2.5-flash'],
   },
   openrouter: {
     name: 'OpenRouter',
@@ -54,6 +55,14 @@ export const ProviderConfigSchema = z.object({
     .union([z.number().min(0).max(2), z.null()])
     .optional()
     .transform((v) => v ?? undefined),
+  /**
+   * Per-model capability overrides set by the user, keyed by model id. Wins
+   * over provider metadata and built-in heuristics.
+   */
+  modelCapabilities: z
+    .record(z.string(), z.object({ images: z.boolean().optional() }))
+    .optional()
+    .default({}),
   createdAt: z.iso.datetime(),
 })
 
@@ -108,12 +117,31 @@ export const PersonaSchema = z.object({
 
 export type PersonaConfig = z.infer<typeof PersonaSchema>
 
+/**
+ * Image generation: which provider + model illustrates prose, and the
+ * defaults the illustration panel opens with. Only OpenRouter's Images API
+ * is supported for now. Null provider/model = feature hidden.
+ */
+export const ImageGenerationConfigSchema = z
+  .object({
+    providerId: z.string().nullable().default(null),
+    modelId: z.string().nullable().default(null),
+    /** Frame the panel starts on, e.g. "16:9". */
+    defaultAspectRatio: z.string().default('16:9'),
+    /** How many candidates Guided/Freeform make per run. */
+    defaultCount: z.int().min(1).max(4).default(1),
+  })
+  .default({ providerId: null, modelId: null, defaultAspectRatio: '16:9', defaultCount: 1 })
+
+export type ImageGenerationConfig = z.infer<typeof ImageGenerationConfigSchema>
+
 export const GlobalConfigSchema = z.object({
   providers: z.array(ProviderConfigSchema).default([]),
   defaultProviderId: z.string().nullable().default(null),
   sharing: SharingConfigSchema,
   erratanet: ErratanetConfigSchema,
   persona: PersonaSchema.default({ name: '', description: '' }),
+  imageGeneration: ImageGenerationConfigSchema,
 })
 
 export type GlobalConfig = z.infer<typeof GlobalConfigSchema>

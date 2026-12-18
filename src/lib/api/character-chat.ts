@@ -1,5 +1,4 @@
 import { apiFetch, fetchEventStream } from './client'
-import type { ChatMessageInput } from '../chat-message'
 import type {
   CharacterChatConversation,
   CharacterChatConversationSummary,
@@ -45,7 +44,7 @@ export const characterChat = {
   chat: (
     storyId: string,
     conversationId: string,
-    messages: ChatMessageInput[],
+    messages: Array<{ role: 'user' | 'assistant'; content: string; images?: string[] }>,
   ) =>
     fetchEventStream(
       `/stories/${storyId}/character-chat/conversations/${conversationId}/chat`,

@@ -1,10 +1,13 @@
 import { apiFetch, fetchEventStream } from './client'
-import type { ChatImageAttachment } from './types'
+import type { ChatToolCallRecord } from './types'
 
 export interface StorySetupMessage {
   role: 'user' | 'assistant'
   content: string
-  images?: ChatImageAttachment[]
+  /** Tool activity behind an assistant turn, replayed so the model knows what was really saved. */
+  toolCalls?: ChatToolCallRecord[]
+  /** Attachment ids of images on a writer turn. */
+  images?: string[]
 }
 
 export type StorySetupChecklistKey =
@@ -29,6 +32,16 @@ export interface StorySetupDraftFragment {
   name: string
   description: string
   content: string
+  /** Portrait image fragment id, once one is linked. */
+  imageId?: string
+}
+
+export interface KeptStorySetupImage {
+  imageId: string
+  name: string
+  use: 'cover' | 'portrait' | 'reference'
+  attachedTo?: { id: string; key?: string; name: string }
+  reused: boolean
 }
 
 export interface StorySetupPlan {
@@ -46,6 +59,10 @@ export interface StorySetupResult {
 }
 
 export const storySetup = {
+  /** Setup fragments as they are on disk. */
+  state: (storyId: string) =>
+    apiFetch<{ fragments: StorySetupDraftFragment[] }>(`/stories/${storyId}/setup`),
+
   chat: (storyId: string, messages: StorySetupMessage[], signal?: AbortSignal) =>
     fetchEventStream(`/stories/${storyId}/setup/chat`, { messages }, signal),
 
