@@ -74,6 +74,10 @@ const InsertChapterDivider = memo(function InsertChapterDivider({
  * Owns all streaming generation state so that rapid stream-chunk updates
  * only re-render this subtree, not the entire prose list above.
  */
+
+/** How many times to re-fetch before settling even if the passage seems missing. */
+const MAX_SETTLE_RETRIES = 6
+
 function StreamingSection({
   storyId,
   proseFragmentCount,
@@ -86,6 +90,7 @@ function StreamingSection({
   setStreamedText,
   setThoughtSteps,
   setFragmentCountBeforeGeneration,
+  onGenerationSettled,
 }: {
   storyId: string
   proseFragmentCount: number
@@ -98,6 +103,7 @@ function StreamingSection({
   setStreamedText: (v: string) => void
   setThoughtSteps: (v: ThoughtStep[]) => void
   setFragmentCountBeforeGeneration: (v: number | null) => void
+  onGenerationSettled?: () => void
 }) {
   const queryClient = useQueryClient()
   const followRef = useRef(true)
@@ -143,25 +149,37 @@ function StreamingSection({
     })
   }, [streamedText, thoughtSteps, isGenerating, scrollAreaRef])
 
+  const retryRef = useRef(0)
   useEffect(() => {
-    if (!isGenerating && streamedText && fragmentCountBeforeGeneration !== null) {
-      if (proseFragmentCount > fragmentCountBeforeGeneration ||
-          lastFragmentContent === streamedText) {
-        const timeout = setTimeout(() => {
-          setStreamedText('')
-          setThoughtSteps([])
-          setFragmentCountBeforeGeneration(null)
-        }, 100)
-        return () => clearTimeout(timeout)
-      }
-
-      const retryTimeout = setTimeout(() => {
-        queryClient.invalidateQueries({ queryKey: ['fragments', storyId] })
-        queryClient.invalidateQueries({ queryKey: ['proseChain', storyId] })
-      }, 500)
-      return () => clearTimeout(retryTimeout)
+    if (isGenerating || !streamedText || fragmentCountBeforeGeneration === null) {
+      retryRef.current = 0
+      return
     }
-  }, [proseFragmentCount, lastFragmentContent, isGenerating, streamedText, fragmentCountBeforeGeneration, queryClient, storyId])
+
+    // The saved passage is "landed" once the list grew or the last passage
+    // already holds the streamed text. Keep the streaming block until then so
+    // the generated text never vanishes before the saved passage is visible.
+    const landed = proseFragmentCount > fragmentCountBeforeGeneration ||
+      lastFragmentContent === streamedText
+    const giveUp = retryRef.current >= MAX_SETTLE_RETRIES
+
+    if (landed || giveUp) {
+      const timeout = setTimeout(() => {
+        setStreamedText('')
+        setThoughtSteps([])
+        setFragmentCountBeforeGeneration(null)
+        onGenerationSettled?.()
+      }, 100)
+      return () => clearTimeout(timeout)
+    }
+
+    retryRef.current += 1
+    const retryTimeout = setTimeout(() => {
+      queryClient.invalidateQueries({ queryKey: ['fragments', storyId] })
+      queryClient.invalidateQueries({ queryKey: ['proseChain', storyId] })
+    }, 400)
+    return () => clearTimeout(retryTimeout)
+  }, [proseFragmentCount, lastFragmentContent, isGenerating, streamedText, fragmentCountBeforeGeneration, queryClient, storyId, onGenerationSettled])
 
   return (
     <>
@@ -599,6 +617,17 @@ export function ProseChainView({
     }
   }, [useVirtual, getViewport])
 
+  // Called once generation settles: re-measure the virtual list (a freshly
+  // appended passage could otherwise stay unrendered) and keep the viewport at
+  // the newest passage.
+  const revealLatest = useCallback(() => {
+    if (useVirtual) virtualListRef.current?.measure()
+    requestAnimationFrame(() => {
+      const viewport = getViewport()
+      if (viewport) viewport.scrollTop = viewport.scrollHeight
+    })
+  }, [useVirtual, getViewport])
+
   const branchFromMutation = useMutation({
     mutationFn: async (sectionIndex: number) => {
       const name = window.prompt('Timeline name:')
@@ -759,6 +788,7 @@ export function ProseChainView({
             setStreamedText={setStreamedText}
             setThoughtSteps={setThoughtSteps}
             setFragmentCountBeforeGeneration={setFragmentCountBeforeGeneration}
+            onGenerationSettled={revealLatest}
           />
         </div>
         </CharacterMentionProvider>

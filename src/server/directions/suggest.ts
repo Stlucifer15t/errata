@@ -108,6 +108,11 @@ export async function suggestDirections(
   for await (const part of result.fullStream) {
     if (part.type === 'text-delta') {
       fullText += (part as Record<string, unknown>).text ?? ''
+    } else if (part.type === 'error') {
+      const streamError = (part as Record<string, unknown>).error
+      throw streamError instanceof Error
+        ? streamError
+        : new Error(typeof streamError === 'string' ? streamError : 'Directions stream failed')
     }
   }
 

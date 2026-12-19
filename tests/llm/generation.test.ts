@@ -137,6 +137,23 @@ function createThrowingStreamResult(partialText: string) {
   }
 }
 
+/**
+ * A stream result whose fullStream emits text then an AI SDK error part
+ * (how some providers report failures: the stream ends normally afterwards).
+ */
+function createErrorPartStreamResult(partialText: string) {
+  async function* generateFullStream() {
+    if (partialText) yield { type: 'text-delta' as const, text: partialText }
+    yield { type: 'error' as const, error: new Error('provider exploded') }
+    yield { type: 'finish' as const, finishReason: 'error' }
+  }
+  return {
+    fullStream: generateFullStream(),
+    totalUsage: Promise.resolve({ inputTokens: 10, outputTokens: 5 }),
+    finishReason: Promise.resolve('error' as const),
+  }
+}
+
 describe('generation endpoint', () => {
   let dataDir: string
   let cleanup: () => Promise<void>
@@ -219,6 +236,29 @@ describe('generation endpoint', () => {
     const after = await listFragments(dataDir, storyId, 'prose')
     expect(after.length).toBe(before.length) // no phantom fragment persisted
     expect(getPendingCount()).toBe(0) // librarian not triggered for a failed run
+  })
+
+  it('does NOT save a fragment when the provider sends an error part', async () => {
+    // Some providers report failures as an `error` part and then end the stream
+    // normally. The client must see a failure (so it keeps the author's input)
+    // and nothing may be persisted.
+    mockAgentStream.mockResolvedValue(createErrorPartStreamResult('partial prose') as any)
+
+    const before = await listFragments(dataDir, storyId, 'prose')
+
+    const res = await api(`/stories/${storyId}/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ input: 'Continue', saveResult: true }),
+    })
+
+    const body = await res.text().catch(() => '')
+    await new Promise((r) => setTimeout(r, 50))
+
+    expect(body).not.toContain('"type":"finish"')
+    const after = await listFragments(dataDir, storyId, 'prose')
+    expect(after.length).toBe(before.length)
+    expect(getPendingCount()).toBe(0)
   })
 
   it('POST /stories/:storyId/generate applies writer instruction replacement from agent config', async () => {

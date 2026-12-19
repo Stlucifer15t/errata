@@ -239,6 +239,10 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
           }
           case 'finish':
             break
+          case 'error':
+            // Provider/model error mid-stream: surface it instead of treating
+            // the ended stream as a successful (empty) reply.
+            throw new Error(event.error || 'Chat failed')
         }
 
         setMessages([...updatedMessages, currentAssistant])

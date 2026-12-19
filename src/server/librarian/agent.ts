@@ -227,6 +227,12 @@ async function runLibrarianInner(
         case 'finish':
           lastFinishReason = (p.finishReason as string) ?? 'unknown'
           break
+        case 'error': {
+          const streamError = p.error
+          throw streamError instanceof Error
+            ? streamError
+            : new Error(typeof streamError === 'string' ? streamError : 'Librarian stream failed')
+        }
       }
     }
 

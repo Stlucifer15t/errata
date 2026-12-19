@@ -461,6 +461,16 @@ export function generationRoutes(dataDir: string) {
                 case 'finish':
                   lastFinishReason = (p.finishReason as string) ?? 'unknown'
                   break
+                // Provider/network/model errors arrive as stream parts. Throw so
+                // the outer catch errors the client stream and nothing is saved:
+                // a silent end would look like a successful empty generation and
+                // the client would clear the author's input.
+                case 'error': {
+                  const streamError = p.error
+                  throw streamError instanceof Error
+                    ? streamError
+                    : new Error(typeof streamError === 'string' ? streamError : 'Generation stream failed')
+                }
               }
 
               if (event) {

@@ -82,6 +82,8 @@ export function GenerationPanel({ storyId, onBack }: GenerationPanelProps) {
           accumulated += value.text
         } else if (value.type === 'clarify-questions') {
           asked = value.questions
+        } else if (value.type === 'error') {
+          throw new Error(value.error || 'Generation failed')
         }
 
         if (!rafScheduled && accumulated) {

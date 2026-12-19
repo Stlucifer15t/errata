@@ -122,6 +122,12 @@ export async function summarizeChapter(
         lastFinishReason = (p.finishReason as string) ?? 'unknown'
         trace.push({ type: 'finish', finishReason: lastFinishReason, stepCount })
         break
+      case 'error': {
+        const streamError = p.error
+        throw streamError instanceof Error
+          ? streamError
+          : new Error(typeof streamError === 'string' ? streamError : 'Summary stream failed')
+      }
     }
   }
 

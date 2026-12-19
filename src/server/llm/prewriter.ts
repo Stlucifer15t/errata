@@ -417,6 +417,12 @@ export async function runPrewriter(args: RunPrewriterArgs): Promise<PrewriterRes
       // whole run, so counting it would always yield 1.
       stepCount++
       captureStepBrief()
+    } else if (part.type === 'error') {
+      // Surface provider errors instead of ending as if the brief were empty.
+      const streamError = p.error
+      throw streamError instanceof Error
+        ? streamError
+        : new Error(typeof streamError === 'string' ? streamError : 'Prewriter stream failed')
     }
   }
   // The final step may close with `finish` rather than `finish-step` (and some
