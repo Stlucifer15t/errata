@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { api } from '@/lib/api'
+import { api, type StoryMeta } from '@/lib/api'
 import {
   isTavernCardPng,
   extractParsedCard,
@@ -46,11 +46,11 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
     onOpenChange(v)
   }, [onOpenChange, reset])
 
-  /** Store parsed card data in sessionStorage and navigate to the new story */
-  const importCharacterCard = useCallback(async (
+  /** Create a story from a parsed card and store its data for the story page. */
+  const createStoryFromCard = useCallback(async (
     parsed: ParsedCharacterCard,
     imageDataUrl?: string | null,
-  ) => {
+  ): Promise<StoryMeta> => {
     const newStory = await api.stories.create({
       name: parsed.card.name,
       description: parsed.card.description.slice(0, 250) || 'Imported from character card',
@@ -91,76 +91,90 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
       cardJson,
     }))
 
+    return newStory
+  }, [])
+
+  /** Open the last imported story once every selected file has been handled. */
+  const finishImport = useCallback(async (stories: StoryMeta[]) => {
+    if (stories.length === 0) return
     await queryClient.invalidateQueries({ queryKey: ['stories'] })
     handleOpenChange(false)
-    navigate({ to: '/story/$storyId', params: { storyId: newStory.id } })
+    navigate({ to: '/story/$storyId', params: { storyId: stories[stories.length - 1].id } })
   }, [navigate, queryClient, handleOpenChange])
 
-  const processFile = useCallback(async (file: File) => {
+  /** Import one file. Throws an Error with a user-facing message on failure. */
+  const processFile = useCallback(async (file: File): Promise<StoryMeta> => {
     const name = file.name.toLowerCase()
 
     if (name.endsWith('.zip') || file.type === 'application/zip' || file.type === 'application/x-zip-compressed') {
-      setStatus({ type: 'processing', message: 'Importing story archive...' })
-      try {
-        const newStory = await api.stories.importFromZip(file)
-        await queryClient.invalidateQueries({ queryKey: ['stories'] })
-        handleOpenChange(false)
-        navigate({ to: '/story/$storyId', params: { storyId: newStory.id } })
-      } catch (err) {
-        setStatus({ type: 'error', message: err instanceof Error ? err.message : 'Failed to import story archive.' })
-      }
-      return
+      return api.stories.importFromZip(file)
     }
 
     if (name.endsWith('.png') || file.type === 'image/png') {
-      setStatus({ type: 'processing', message: 'Reading character card image...' })
-      try {
-        const buffer = await file.arrayBuffer()
-        if (!isTavernCardPng(buffer)) {
-          setStatus({ type: 'error', message: 'This PNG does not contain an embedded character card.' })
-          return
-        }
-        const parsed = extractParsedCard(buffer)
-        if (!parsed) {
-          setStatus({ type: 'error', message: 'Could not parse the character card data from this PNG.' })
-          return
-        }
-        const bytes = new Uint8Array(buffer)
-        let binary = ''
-        for (let j = 0; j < bytes.length; j++) {
-          binary += String.fromCharCode(bytes[j])
-        }
-        const imageDataUrl = `data:image/png;base64,${btoa(binary)}`
-        await importCharacterCard(parsed, imageDataUrl)
-      } catch (err) {
-        setStatus({ type: 'error', message: err instanceof Error ? err.message : 'Failed to read PNG file.' })
+      const buffer = await file.arrayBuffer()
+      if (!isTavernCardPng(buffer)) {
+        throw new Error('does not contain an embedded character card')
       }
-      return
+      const parsed = extractParsedCard(buffer)
+      if (!parsed) {
+        throw new Error('could not parse the character card data')
+      }
+      const bytes = new Uint8Array(buffer)
+      let binary = ''
+      for (let j = 0; j < bytes.length; j++) {
+        binary += String.fromCharCode(bytes[j])
+      }
+      const imageDataUrl = `data:image/png;base64,${btoa(binary)}`
+      return createStoryFromCard(parsed, imageDataUrl)
     }
 
     if (name.endsWith('.json') || file.type === 'application/json') {
-      setStatus({ type: 'processing', message: 'Parsing JSON file...' })
-      try {
-        const text = await file.text()
-        const parsed = parseCardJson(text)
-        if (parsed) {
-          await importCharacterCard(parsed)
-          return
-        }
-        setStatus({ type: 'error', message: 'This JSON file is not a recognized character card format (V2/V3).' })
-      } catch (err) {
-        setStatus({ type: 'error', message: err instanceof Error ? err.message : 'Failed to read JSON file.' })
+      const text = await file.text()
+      const parsed = parseCardJson(text)
+      if (!parsed) {
+        throw new Error('is not a recognized character card format (V2/V3)')
       }
+      return createStoryFromCard(parsed)
+    }
+
+    throw new Error('unsupported file type (accepted: .zip, .json, .png)')
+  }, [createStoryFromCard])
+
+  /** Import every selected file; each card or archive becomes its own story. */
+  const handleFiles = useCallback(async (files: File[]) => {
+    if (files.length === 0) return
+
+    const created: StoryMeta[] = []
+    const errors: string[] = []
+    for (const [index, file] of files.entries()) {
+      setStatus({
+        type: 'processing',
+        message: files.length > 1
+          ? `Importing ${index + 1} of ${files.length}: ${file.name}`
+          : `Importing ${file.name}...`,
+      })
+      try {
+        created.push(await processFile(file))
+      } catch (err) {
+        errors.push(`${file.name}: ${err instanceof Error ? err.message : 'import failed'}`)
+      }
+    }
+
+    if (errors.length > 0) {
+      await queryClient.invalidateQueries({ queryKey: ['stories'] })
+      setStatus({
+        type: 'error',
+        message: [
+          created.length > 0 ? `${created.length} imported.` : null,
+          ...errors,
+        ].filter(Boolean).join('\n'),
+      })
       return
     }
 
-    setStatus({ type: 'error', message: `Unsupported file type. Accepted: .zip, .json, .png` })
-  }, [importCharacterCard, navigate, queryClient, handleOpenChange])
-
-  const handleFiles = useCallback(async (files: File[]) => {
-    const file = files[0]
-    if (file) await processFile(file)
-  }, [processFile])
+    setStatus({ type: 'idle' })
+    await finishImport(created)
+  }, [processFile, queryClient, finishImport])
 
   const handleUrlFetch = useCallback(async () => {
     const trimmed = url.trim()
@@ -179,7 +193,9 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
 
       const parsed = parseCardJson(text)
       if (parsed) {
-        await importCharacterCard(parsed)
+        const story = await createStoryFromCard(parsed)
+        setStatus({ type: 'idle' })
+        await finishImport([story])
         return
       }
 
@@ -192,7 +208,7 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
     } catch (err) {
       setStatus({ type: 'error', message: err instanceof Error ? err.message : 'Network error while fetching URL.' })
     }
-  }, [url, importCharacterCard])
+  }, [url, createStoryFromCard, finishImport])
 
   const isProcessing = status.type === 'processing'
 
@@ -207,12 +223,13 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
       <FileDropDialog.Dropzone
         onFiles={handleFiles}
         accept=".zip,.json,.png,image/png,application/json,application/zip"
+        multiple
         disabled={isProcessing}
         icon={<Upload className="size-6" aria-hidden="true" />}
         label={
           isProcessing
             ? status.message
-            : 'Drag a file here, or click to pick one.'
+            : 'Drag files here, or click to pick'
         }
         hint={
           !isProcessing ? (
@@ -268,7 +285,7 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
       </div>
 
       <FileDropDialog.Errors>
-        {status.type === 'error' ? status.message : undefined}
+        {status.type === 'error' ? <span className="whitespace-pre-line">{status.message}</span> : undefined}
       </FileDropDialog.Errors>
 
       <p className="text-[0.6875rem] text-muted-foreground leading-relaxed">
