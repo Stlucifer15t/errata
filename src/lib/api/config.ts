@@ -1,5 +1,5 @@
 import { apiFetch } from './client'
-import type { GlobalConfigSafe } from './types'
+import type { GlobalConfigSafe, PersonaSafe } from './types'
 
 export interface ConnectionTestResult {
   ok: boolean
@@ -40,8 +40,8 @@ export const config = {
       method: 'PATCH',
       body: JSON.stringify({ providerId }),
     }),
-  updatePersona: (data: { name?: string; description?: string }) =>
-    apiFetch<{ ok: boolean; persona: { name: string; description: string } }>('/config/persona', {
+  updatePersona: (data: { personas?: PersonaSafe[]; activePersonaId?: string | null }) =>
+    apiFetch<{ ok: boolean; persona: { personas: PersonaSafe[]; activePersonaId: string | null } }>('/config/persona', {
       method: 'PATCH',
       body: JSON.stringify(data),
     }),

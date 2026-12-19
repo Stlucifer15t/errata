@@ -279,10 +279,20 @@ export interface ProviderConfigSafe {
   createdAt: string
 }
 
+export interface PersonaSafe {
+  id: string
+  name: string
+  description: string
+  image: string | null
+}
+
 export interface GlobalConfigSafe {
   providers: ProviderConfigSafe[]
   defaultProviderId: string | null
-  persona?: { name: string; description: string }
+  persona?: {
+    personas: PersonaSafe[]
+    activePersonaId: string | null
+  } | null
 }
 
 export interface ProseChainEntry {

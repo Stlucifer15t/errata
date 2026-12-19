@@ -47,14 +47,14 @@ export function TavernCardImportDialog({
   const [cards, setCards] = useState<ParsedCard[]>([])
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [parseError, setParseError] = useState<string | null>(null)
-  const [importImages, setImportImages] = useState(false)
+  const [importImages, setImportImages] = useState(true)
 
   useEffect(() => {
     if (!open) {
       setCards([])
       setSelected(new Set())
       setParseError(null)
-      setImportImages(false)
+      setImportImages(true)
       return
     }
     if (initialBuffers && initialBuffers.length > 0) {

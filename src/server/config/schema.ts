@@ -111,11 +111,47 @@ export const ErratanetConfigSchema = z
 export type ErratanetConfig = z.infer<typeof ErratanetConfigSchema>
 
 export const PersonaSchema = z.object({
+  id: z.string(),
   name: z.string().default(''),
   description: z.string().default(''),
+  /** Avatar image as a (client-side compressed) data URL. */
+  image: z.string().nullable().default(null),
 })
 
-export type PersonaConfig = z.infer<typeof PersonaSchema>
+export type Persona = z.infer<typeof PersonaSchema>
+
+export const PersonaSettingsSchema = z.object({
+  personas: z.array(PersonaSchema).default([]),
+  activePersonaId: z.string().nullable().default(null),
+})
+
+export type PersonaSettings = z.infer<typeof PersonaSettingsSchema>
+
+/**
+ * The persona used by `{{user}}`: the explicitly active one, or the first
+ * available when nothing is selected.
+ */
+export function getActivePersona(settings: PersonaSettings | undefined): Persona | null {
+  if (!settings) return null
+  return settings.personas.find((p) => p.id === settings.activePersonaId) ?? settings.personas[0] ?? null
+}
+
+/**
+ * Migrate the pre-multi-persona shape `{ name, description }` into the
+ * persona list, so existing configs keep their name instead of losing it.
+ */
+export function migrateLegacyPersona(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+  const v = value as Record<string, unknown>
+  if (Array.isArray(v.personas)) return value
+  const name = typeof v.name === 'string' ? v.name : ''
+  const description = typeof v.description === 'string' ? v.description : ''
+  if (!name.trim() && !description.trim()) return { personas: [], activePersonaId: null }
+  return {
+    personas: [{ id: 'persona-default', name, description, image: null }],
+    activePersonaId: 'persona-default',
+  }
+}
 
 /**
  * Image generation: which provider + model illustrates prose, and the
@@ -140,7 +176,9 @@ export const GlobalConfigSchema = z.object({
   defaultProviderId: z.string().nullable().default(null),
   sharing: SharingConfigSchema,
   erratanet: ErratanetConfigSchema,
-  persona: PersonaSchema.default({ name: '', description: '' }),
+  persona: z
+    .preprocess(migrateLegacyPersona, PersonaSettingsSchema)
+    .default({ personas: [], activePersonaId: null }),
   imageGeneration: ImageGenerationConfigSchema,
 })
 

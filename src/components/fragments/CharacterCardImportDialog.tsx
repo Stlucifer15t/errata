@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
+import { expandMacros, type MacroVars } from '@/lib/macros'
 import {
   parseCardJson,
   type ParsedCharacterCard,
@@ -75,6 +76,20 @@ export function CharacterCardImportDialog({
 }: CharacterCardImportDialogProps) {
   const queryClient = useQueryClient()
   const urlInputRef = useRef<HTMLInputElement>(null)
+
+  // Active persona, so {{user}} in the opening message reads as the user's name.
+  const { data: globalConfig } = useQuery({
+    queryKey: ['global-config'],
+    queryFn: () => api.config.getProviders(),
+  })
+  const macroVars: MacroVars = useMemo(() => {
+    const personas = globalConfig?.persona?.personas ?? []
+    const active = personas.find((p) => p.id === globalConfig?.persona?.activePersonaId) ?? personas[0]
+    return {
+      user: active?.name.trim() || 'User',
+      userDescription: active?.description.trim() || '',
+    }
+  }, [globalConfig])
 
   const [cardData, setCardData] = useState<ParsedCharacterCard | null>(null)
   const [itemStates, setItemStates] = useState<Map<string, ItemState>>(new Map())
@@ -200,14 +215,34 @@ export function CharacterCardImportDialog({
   const importMutation = useMutation({
     mutationFn: async (items: Array<ImportableItem & { finalType: ImportableItemType }>) => {
       const results = []
+
+      // Keep the card's embedded portrait: one image fragment, linked to the
+      // first imported character through meta.visualRefs.
+      const firstCharacter = items.find((item) => item.finalType === 'character')
+      let cardImageId: string | null = null
+      if (imageDataUrl && firstCharacter) {
+        const image = await api.fragments.create(storyId, {
+          type: 'image',
+          name: `${cardData?.card.name ?? 'Character'} (card image)`,
+          description: `Character card image for ${cardData?.card.name ?? 'character'}`.slice(0, 250),
+          content: imageDataUrl,
+        })
+        cardImageId = image.id
+      }
+
       for (const item of items) {
+        const meta: Record<string, unknown> = { ...item.meta }
+        if (cardImageId && item === firstCharacter) {
+          const existing = Array.isArray(meta.visualRefs) ? meta.visualRefs : []
+          meta.visualRefs = [...existing, { fragmentId: cardImageId, kind: 'image' }]
+        }
         const fragment = await api.fragments.create(storyId, {
           type: item.finalType,
           name: item.name,
           description: item.description,
           content: item.content,
           tags: item.tags,
-          meta: item.meta,
+          meta,
         })
 
         if (item.sticky) {
@@ -236,10 +271,25 @@ export function CharacterCardImportDialog({
 
   // ── Derived state ──────────────────────────────────────────────────
 
-  const selectedItems = cardData?.items.filter((item) => {
+  // Expand {{user}} in the opening message for display and import, so the
+  // greeting reads with the active persona's name instead of the raw macro.
+  const displayItems = useMemo(
+    () => (cardData?.items ?? []).map((item) =>
+      item.source === 'first-message'
+        ? {
+            ...item,
+            content: expandMacros(item.content, macroVars),
+            description: expandMacros(item.description, macroVars),
+          }
+        : item,
+    ),
+    [cardData, macroVars],
+  )
+
+  const selectedItems = displayItems.filter((item) => {
     const state = itemStates.get(item.key)
     return state?.enabled
-  }) ?? []
+  })
 
   const selectedCount = selectedItems.length
   const totalCount = cardData?.items.length ?? 0
@@ -368,7 +418,7 @@ export function CharacterCardImportDialog({
           <ScrollArea className="flex-1 min-h-0 -mx-1 px-1">
             <div className="space-y-3 pb-1">
               {SOURCE_GROUPS.map((group) => {
-                const groupItems = cardData.items.filter((item) =>
+                const groupItems = displayItems.filter((item) =>
                   (group.sources as readonly string[]).includes(item.source),
                 )
                 if (groupItems.length === 0) return null

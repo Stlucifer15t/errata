@@ -7,6 +7,7 @@ import { ChevronRight, ExternalLink, Eye, EyeOff, Puzzle, RotateCcw, CircleHelp,
 import { useHelp } from '@/hooks/use-help'
 import { CustomCssPanel } from '@/components/settings/CustomCssPanel'
 import { GlobalFragmentsPanel } from '@/components/settings/GlobalFragmentsPanel'
+import { PersonaSection } from '@/components/settings/PersonaPanel'
 import { TtsSettings } from '@/components/settings/TtsSettings'
 import { ImageGenerationSettings } from '@/components/settings/ImageGenerationSettings'
 import { SharingPanel } from '@/components/settings/SharingPanel'
@@ -419,66 +420,6 @@ function ErrataNetSection() {
         </div>
       </div>
     </>
-  )
-}
-
-export function PersonaSection({ globalConfig }: { globalConfig: GlobalConfigSafe | null }) {
-  const queryClient = useQueryClient()
-  const savedName = globalConfig?.persona?.name ?? ''
-  const savedDescription = globalConfig?.persona?.description ?? ''
-  const [name, setName] = useState(savedName)
-  const [description, setDescription] = useState(savedDescription)
-
-  useEffect(() => {
-    setName(savedName)
-    setDescription(savedDescription)
-  }, [savedName, savedDescription])
-
-  const mutation = useMutation({
-    mutationFn: (data: { name?: string; description?: string }) => api.config.updatePersona(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['global-config'] })
-    },
-  })
-
-  return (
-    <div className="space-y-2.5">
-      <div>
-        <p className="text-[0.625rem] uppercase tracking-[0.14em] text-muted-foreground">Persona</p>
-        <p className="text-[0.6875rem] text-muted-foreground mt-0.5 leading-snug">
-          Who you are in the story. Write <code className="font-mono">{'{{user}}'}</code> in fragments, prompts, or instructions and it is replaced with this name. Use <code className="font-mono">{'{{user_description}}'}</code> for the description.
-        </p>
-      </div>
-      <SettingsCard>
-        <div className="px-3 py-2.5">
-          <label className="text-[0.75rem] font-medium text-foreground/80 mb-1 block">Your name</label>
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onBlur={() => { if (name !== savedName) mutation.mutate({ name }) }}
-            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-            placeholder="e.g. Alex"
-            disabled={mutation.isPending}
-            className="w-full h-[30px] px-2 text-[0.75rem] bg-background border border-border/40 rounded-md focus:border-foreground/20 focus:outline-none placeholder:text-muted-foreground/50 disabled:opacity-60"
-          />
-        </div>
-        <div className="px-3 py-2.5">
-          <label className="text-[0.75rem] font-medium text-foreground/80 mb-1 block">
-            Description <span className="text-muted-foreground font-normal">(optional)</span>
-          </label>
-          <textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            onBlur={() => { if (description !== savedDescription) mutation.mutate({ description }) }}
-            placeholder="A short description of your persona"
-            rows={3}
-            disabled={mutation.isPending}
-            className="w-full px-2 py-1.5 text-[0.75rem] bg-background border border-border/40 rounded-md focus:border-foreground/20 focus:outline-none placeholder:text-muted-foreground/50 resize-y disabled:opacity-60"
-          />
-        </div>
-      </SettingsCard>
-    </div>
   )
 }
 

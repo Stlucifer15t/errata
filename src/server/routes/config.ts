@@ -10,7 +10,7 @@ import {
   saveGlobalConfig,
   getProvider,
   maskApiKey,
-  updatePersonaConfig,
+  updatePersonaSettings,
 } from '../config/storage'
 import { ProviderConfigSchema } from '../config/schema'
 import { isGeminiProvider, normalizeGeminiBaseURL, minimalGeminiThinking } from '../llm/gemini'
@@ -141,16 +141,21 @@ export function configRoutes(dataDir: string) {
     })
 
     .patch('/config/persona', async ({ body }) => {
-      const persona = await updatePersonaConfig(dataDir, {
-        ...(body.name !== undefined ? { name: body.name } : {}),
-        ...(body.description !== undefined ? { description: body.description } : {}),
+      const persona = await updatePersonaSettings(dataDir, {
+        ...(body.personas !== undefined ? { personas: body.personas } : {}),
+        ...(body.activePersonaId !== undefined ? { activePersonaId: body.activePersonaId } : {}),
       })
       return { ok: true, persona }
     }, {
-      detail: { summary: 'Update the user persona used by {{user}} macros' },
+      detail: { summary: 'Update the persona list used by {{user}} macros' },
       body: t.Object({
-        name: t.Optional(t.String()),
-        description: t.Optional(t.String()),
+        personas: t.Optional(t.Array(t.Object({
+          id: t.String(),
+          name: t.String(),
+          description: t.String(),
+          image: t.Union([t.String(), t.Null()]),
+        }))),
+        activePersonaId: t.Optional(t.Union([t.String(), t.Null()])),
       }),
     })
 
