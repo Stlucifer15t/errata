@@ -16,6 +16,7 @@ export function TimelineManagerPanel({ storyId }: TimelineManagerPanelProps) {
   const confirm = useConfirm()
   const [creatingTimeline, setCreatingTimeline] = useState(false)
   const [newTimelineName, setNewTimelineName] = useState('')
+  const [freshStart, setFreshStart] = useState(false)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
 
@@ -40,11 +41,13 @@ export function TimelineManagerPanel({ storyId }: TimelineManagerPanelProps) {
       api.branches.create(storyId, {
         name,
         parentBranchId: branchesIndex?.activeBranchId ?? 'main',
+        freshProse: freshStart,
       }),
     onSuccess: () => {
       invalidate()
       setCreatingTimeline(false)
       setNewTimelineName('')
+      setFreshStart(false)
     },
   })
 
@@ -99,43 +102,56 @@ export function TimelineManagerPanel({ storyId }: TimelineManagerPanelProps) {
         </div>
 
         {creatingTimeline && (
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={newTimelineName}
-              onChange={(e) => setNewTimelineName(e.target.value)}
-              placeholder="Timeline name..."
-              className="flex-1 h-7 rounded-md border border-border/50 bg-background px-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/30"
-              autoFocus
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && newTimelineName.trim()) {
-                  createMutation.mutate(newTimelineName.trim())
-                }
-                if (e.key === 'Escape') {
-                  setCreatingTimeline(false)
-                  setNewTimelineName('')
-                }
-              }}
-            />
-            <Button
-              size="icon"
-              variant="ghost"
-              className="size-7"
-              onClick={() => {
-                if (newTimelineName.trim()) createMutation.mutate(newTimelineName.trim())
-              }}
-              disabled={!newTimelineName.trim() || createMutation.isPending}
-            >
-              <Check className="size-3" />
-            </Button>
-            <Button
-              size="icon"
-              variant="ghost"
-              className="size-7"
-              onClick={() => { setCreatingTimeline(false); setNewTimelineName('') }}
-            >
-              <X className="size-3" />
-            </Button>
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={newTimelineName}
+                onChange={(e) => setNewTimelineName(e.target.value)}
+                placeholder="Timeline name..."
+                className="flex-1 h-7 rounded-md border border-border/50 bg-background px-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary/30"
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && newTimelineName.trim()) {
+                    createMutation.mutate(newTimelineName.trim())
+                  }
+                  if (e.key === 'Escape') {
+                    setCreatingTimeline(false)
+                    setNewTimelineName('')
+                  }
+                }}
+              />
+              <Button
+                size="icon"
+                variant="ghost"
+                className="size-7"
+                onClick={() => {
+                  if (newTimelineName.trim()) createMutation.mutate(newTimelineName.trim())
+                }}
+                disabled={!newTimelineName.trim() || createMutation.isPending}
+              >
+                <Check className="size-3" />
+              </Button>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="size-7"
+                onClick={() => { setCreatingTimeline(false); setNewTimelineName(''); setFreshStart(false) }}
+              >
+                <X className="size-3" />
+              </Button>
+            </div>
+            <label className="flex items-start gap-2 px-0.5 text-[0.6875rem] leading-snug text-muted-foreground cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={freshStart}
+                onChange={(e) => setFreshStart(e.target.checked)}
+                className="mt-0.5 accent-[var(--primary)]"
+              />
+              <span>
+                Start from an empty page: keeps characters, guidelines, and knowledge, but clears the prose so you can rewrite the story from the beginning. The current timeline is kept.
+              </span>
+            </label>
           </div>
         )}
 

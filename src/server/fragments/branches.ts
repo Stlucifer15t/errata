@@ -1,4 +1,4 @@
-import { mkdir, readFile, cp, rm, rename } from 'node:fs/promises'
+import { mkdir, readFile, readdir, cp, rm, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { AsyncLocalStorage } from 'node:async_hooks'
@@ -208,6 +208,8 @@ export async function createBranch(
   name: string,
   parentBranchId: string,
   forkAfterIndex?: number,
+  /** Start the narrative over: keep the world, clear the prose. */
+  freshProse = false,
 ): Promise<BranchMeta> {
   const dir = storyDir(dataDir, storyId)
   const index = await getBranchesIndex(dataDir, storyId)
@@ -232,6 +234,28 @@ export async function createBranch(
       const chain = JSON.parse(await readFile(chainPath, 'utf-8')) as ProseChain
       chain.entries = chain.entries.slice(0, forkAfterIndex + 1)
       await writeJson(chainPath, chain)
+    }
+  }
+
+  // A fresh start keeps every character, guideline, and knowledge fragment but
+  // begins the narrative from an empty page: empty prose chain, and no prose,
+  // summary, or chapter-marker fragments left behind. The parent branch is
+  // untouched, so the old draft is always still there.
+  if (freshProse) {
+    await writeJson(join(destDir, 'prose-chain.json'), { entries: [] })
+    const fragmentsDir = join(destDir, 'fragments')
+    if (existsSync(fragmentsDir)) {
+      for (const entry of await readdir(fragmentsDir)) {
+        if (!entry.endsWith('.json')) continue
+        try {
+          const fragment = JSON.parse(await readFile(join(fragmentsDir, entry), 'utf-8')) as { type?: string }
+          if (fragment.type && ['prose', 'summary', 'marker'].includes(fragment.type)) {
+            await rm(join(fragmentsDir, entry))
+          }
+        } catch {
+          // Unreadable fragment file: leave it alone.
+        }
+      }
     }
   }
 

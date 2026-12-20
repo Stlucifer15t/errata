@@ -24,6 +24,7 @@ export function branchRoutes(dataDir: string) {
           body.name,
           body.parentBranchId,
           body.forkAfterIndex,
+          body.freshProse ?? false,
         )
         return branch
       } catch (err) {
@@ -35,6 +36,7 @@ export function branchRoutes(dataDir: string) {
         name: t.String(),
         parentBranchId: t.String(),
         forkAfterIndex: t.Optional(t.Number()),
+        freshProse: t.Optional(t.Boolean()),
       }),
       detail: { summary: 'Create a new branch' },
     })

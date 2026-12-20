@@ -274,6 +274,30 @@ describe('branches', () => {
       expect(mainChain!.entries).toHaveLength(3)
     })
 
+    it('creates a fresh branch that keeps the world but clears the prose', async () => {
+      await createStory(dataDir, makeStory())
+
+      // World-building plus a two-passage draft in main.
+      await createFragment(dataDir, TEST_STORY_ID, { ...makeFragment('ch-aaaaaa', 'Mara, a courier.'), type: 'character' })
+      await createFragment(dataDir, TEST_STORY_ID, makeFragment('pr-aaaaaa', 'Section 1'))
+      await createFragment(dataDir, TEST_STORY_ID, makeFragment('pr-bbbbbb', 'Section 2'))
+      await addProseSection(dataDir, TEST_STORY_ID, 'pr-aaaaaa')
+      await addProseSection(dataDir, TEST_STORY_ID, 'pr-bbbbbb')
+
+      await createBranch(dataDir, TEST_STORY_ID, 'Restart', 'main', undefined, true)
+
+      // Fresh branch: empty chain, no prose fragments, character kept.
+      expect((await getProseChain(dataDir, TEST_STORY_ID))!.entries).toHaveLength(0)
+      const fresh = await listFragments(dataDir, TEST_STORY_ID)
+      expect(fresh.filter(f => f.type === 'prose')).toHaveLength(0)
+      expect(fresh.find(f => f.type === 'character')?.name).toBe('Fragment ch-aaaaaa')
+
+      // Main is untouched.
+      await switchActiveBranch(dataDir, TEST_STORY_ID, 'main')
+      expect((await getProseChain(dataDir, TEST_STORY_ID))!.entries).toHaveLength(2)
+      expect((await listFragments(dataDir, TEST_STORY_ID)).filter(f => f.type === 'prose')).toHaveLength(2)
+    })
+
     it('switches active branch', async () => {
       await createStory(dataDir, makeStory())
       const branch = await createBranch(dataDir, TEST_STORY_ID, 'Alt', 'main')

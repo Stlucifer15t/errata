@@ -6,7 +6,7 @@ export const branches = {
     return apiFetch(`/stories/${storyId}/branches`)
   },
 
-  create(storyId: string, data: { name: string; parentBranchId: string; forkAfterIndex?: number }): Promise<BranchMeta> {
+  create(storyId: string, data: { name: string; parentBranchId: string; forkAfterIndex?: number; freshProse?: boolean }): Promise<BranchMeta> {
     return apiFetch(`/stories/${storyId}/branches`, {
       method: 'POST',
       body: JSON.stringify(data),
