@@ -5,6 +5,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, ...props }: React.ComponentProps<'a'>) => React.createElement('a', props, children),
+  // The sidebar now hosts the create-story and switch-story dialogs.
+  useNavigate: () => () => undefined,
 }))
 
 import { HelpProvider } from '@/hooks/use-help'
