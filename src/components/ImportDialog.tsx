@@ -54,6 +54,7 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
     const newStory = await api.stories.create({
       name: parsed.card.name,
       description: parsed.card.description.slice(0, 250) || 'Imported from character card',
+      coverImage: imageDataUrl ?? null,
     })
 
     const cardJson = JSON.stringify({

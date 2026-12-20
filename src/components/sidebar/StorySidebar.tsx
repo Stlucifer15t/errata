@@ -40,10 +40,14 @@ import {
   Library,
   WandSparkles,
   Palette,
+  ArrowLeftRight,
+  Plus,
 } from 'lucide-react'
 import { useHelp } from '@/hooks/use-help'
 import { componentId } from '@/lib/dom-ids'
 import { FragmentTypeIcon } from '@/components/fragments/fragment-type-icons'
+import { CreateStoryDialog } from '@/components/stories/CreateStoryDialog'
+import { StoryQuickSwitcher } from '@/components/stories/StoryQuickSwitcher'
 
 export type SidebarSection =
   | 'story-info'
@@ -125,6 +129,8 @@ export function StorySidebar({
   const { isMobile, setOpenMobile } = useSidebar()
   const queryClient = useQueryClient()
   const [isDragOverArchive, setIsDragOverArchive] = useState(false)
+  const [newStoryOpen, setNewStoryOpen] = useState(false)
+  const [switcherOpen, setSwitcherOpen] = useState(false)
   // On mobile the sidebar is an overlay sheet (z above the detail panel).
   // Dismiss it after a nav action so the chosen panel/prose is actually visible.
   const dismissMobileSheet = () => {
@@ -441,6 +447,26 @@ export function StorySidebar({
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
+              onClick={() => { setNewStoryOpen(true); dismissMobileSheet() }}
+              tooltip="New story"
+              data-component-id="sidebar-new-story-button"
+            >
+              <Plus className="size-4" />
+              <span>New story</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              onClick={() => { setSwitcherOpen(true); dismissMobileSheet() }}
+              tooltip="Switch story"
+              data-component-id="sidebar-switch-story-button"
+            >
+              <ArrowLeftRight className="size-4" />
+              <span>Switch story</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton
               onClick={() => { openHelp(); dismissMobileSheet() }}
               tooltip="Help"
               data-component-id="sidebar-help-button"
@@ -477,6 +503,13 @@ export function StorySidebar({
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>
+
+      <CreateStoryDialog open={newStoryOpen} onOpenChange={setNewStoryOpen} />
+      <StoryQuickSwitcher
+        open={switcherOpen}
+        onOpenChange={setSwitcherOpen}
+        onNewStory={() => setNewStoryOpen(true)}
+      />
     </Sidebar>
   )
 }

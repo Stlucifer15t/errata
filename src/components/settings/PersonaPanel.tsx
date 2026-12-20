@@ -11,6 +11,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, type GlobalConfigSafe, type PersonaSafe } from '@/lib/api'
 import { Plus, Trash2, ImagePlus, User } from 'lucide-react'
 import { SettingsCard } from '@/components/settings/primitives'
+import { PersonaAvatar } from '@/components/shared/PersonaAvatar'
 
 const MAX_AVATAR_EDGE = 384
 const AVATAR_PNG_LIMIT = 200 * 1024
@@ -41,19 +42,6 @@ async function readPersonaImage(file: File): Promise<string> {
   const asPng = canvas.toDataURL('image/png')
   if (asPng.length <= AVATAR_PNG_LIMIT) return asPng
   return canvas.toDataURL('image/jpeg', 0.85)
-}
-
-function PersonaAvatar({ persona, className = '' }: { persona: PersonaSafe; className?: string }) {
-  const initial = (persona.name.trim() || '?').charAt(0).toUpperCase()
-  return (
-    <span className={`inline-flex items-center justify-center overflow-hidden rounded-full bg-muted text-foreground/70 ${className}`}>
-      {persona.image ? (
-        <img src={persona.image} alt="" className="size-full object-cover" />
-      ) : (
-        <span className="font-display text-sm">{initial}</span>
-      )}
-    </span>
-  )
 }
 
 function newPersonaId(): string {

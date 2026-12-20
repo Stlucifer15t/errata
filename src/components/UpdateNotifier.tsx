@@ -11,8 +11,9 @@
  */
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ExternalLink, X } from 'lucide-react'
+import { ExternalLink, X, Download } from 'lucide-react'
 import { fetchLatestUpdate, isNewerVersion, type AppUpdate } from '@/lib/update-check'
+import { hasNativeInstall, installNativeUpdate } from '@/lib/download'
 
 const NOTIFIED_TAG_KEY = 'errata:update-notified-tag'
 const CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000
@@ -75,9 +76,20 @@ export function UpdateNotificationBridge() {
 export function UpdateBanner() {
   const update = useAvailableUpdate()
   const [dismissedTag, setDismissedTag] = useState<string | null>(null)
+  const [installStarted, setInstallStarted] = useState(false)
+  const [installError, setInstallError] = useState<string | null>(null)
+  const canInstall = hasNativeInstall()
 
   // Dismissal is per tag: a newer release shows the banner again.
   if (!update || dismissedTag === update.tag) return null
+
+  const install = () => {
+    if (!update.apkUrl) return
+    setInstallError(null)
+    const started = installNativeUpdate(update.apkUrl, `errata-${update.version}.apk`)
+    setInstallStarted(started)
+    if (!started) setInstallError('Could not start the download.')
+  }
 
   return (
     <div
@@ -86,16 +98,30 @@ export function UpdateBanner() {
     >
       <span className="min-w-0 flex-1">
         Errata <span className="font-medium">{update.version}</span> is available.
+        {installStarted && <span className="text-muted-foreground"> Downloading, the installer opens when it finishes.</span>}
+        {installError && <span className="text-destructive"> {installError}</span>}
       </span>
-      <a
-        href={update.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-medium text-primary hover:bg-primary/10"
-      >
-        See release
-        <ExternalLink className="size-3" />
-      </a>
+      {canInstall && update.apkUrl ? (
+        <button
+          type="button"
+          onClick={install}
+          disabled={installStarted}
+          className="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary/10 px-2 py-1 font-medium text-primary hover:bg-primary/20 disabled:opacity-50"
+        >
+          <Download className="size-3" />
+          Install
+        </button>
+      ) : (
+        <a
+          href={update.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-medium text-primary hover:bg-primary/10"
+        >
+          See release
+          <ExternalLink className="size-3" />
+        </a>
+      )}
       <button
         type="button"
         aria-label="Dismiss update notice"

@@ -12,7 +12,7 @@ const REASON_COPY: Record<string, string> = {
   'no-provider': 'Off. Choose a provider to turn on Illustrate.',
   'provider-missing': 'The chosen provider was deleted. Choose another.',
   'provider-disabled': 'The chosen provider is switched off in Providers.',
-  'provider-unsupported': 'Image generation works through OpenRouter for now.',
+  'provider-unsupported': 'This provider cannot generate images.',
   'no-model': 'Choose an image model to turn on Illustrate.',
 }
 
@@ -72,7 +72,7 @@ export function ImageGenerationSettings({
           <SettingRow
             label="Illustrator"
             description={status.eligibleProviders.length === 0
-              ? 'Needs an OpenRouter provider.'
+              ? 'Add a provider first.'
               : 'Which provider draws illustrations.'}
           >
             {status.eligibleProviders.length === 0 ? (

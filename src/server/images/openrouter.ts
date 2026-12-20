@@ -267,6 +267,8 @@ export interface GenerateImagesOptions {
 }
 
 export async function generateImages(opts: GenerateImagesOptions): Promise<GenerateImagesResult> {
+  if (!isOpenRouterProvider(opts.provider)) return generateViaOpenAICompatible(opts)
+
   const info = await getImageModelInfo(opts.provider, opts.modelId)
   const maxPerRequest = info?.maxPerRequest ?? 1
   // Only send a ratio the model lists; otherwise let it choose.
@@ -317,6 +319,68 @@ export async function generateImages(opts: GenerateImagesOptions): Promise<Gener
     }
   }
   // Partial success is still success: show what came back.
+  if (images.length === 0) {
+    throw firstError instanceof Error ? firstError : new Error('The model returned no images')
+  }
+  return { images, ...(cost !== undefined ? { cost } : {}) }
+}
+
+/** Standard OpenAI image sizes for the frames the app offers. */
+const SIZE_BY_ASPECT: Record<string, string> = {
+  '1:1': '1024x1024',
+  '16:9': '1792x1024',
+  '9:16': '1024x1792',
+  '3:2': '1536x1024',
+  '2:3': '1024x1536',
+}
+
+/**
+ * Any provider that speaks the OpenAI Images API (`POST /images/generations`):
+ * OpenAI itself, gateways, and local servers. There is no model catalog here,
+ * so requests use conservative defaults: one image per call, no references,
+ * and a size only for a known frame.
+ */
+async function generateViaOpenAICompatible(opts: GenerateImagesOptions): Promise<GenerateImagesResult> {
+  const size = opts.aspectRatio ? SIZE_BY_ASPECT[opts.aspectRatio] : undefined
+
+  const runOne = async (): Promise<GenerateImagesResult> => {
+    const signal = withTimeout(opts.signal, REQUEST_TIMEOUT_MS)
+    const res = await fetch(`${apiBase(opts.provider)}/images/generations`, {
+      method: 'POST',
+      headers: headers(opts.provider),
+      signal,
+      body: JSON.stringify({
+        model: opts.modelId,
+        prompt: opts.prompt,
+        n: 1,
+        ...(size ? { size } : {}),
+        response_format: 'b64_json',
+      }),
+    })
+    const text = await res.text()
+    if (!res.ok) throw new Error(errorMessage(res.status, text))
+    const json = JSON.parse(text) as {
+      data?: Array<{ b64_json?: string; url?: string; media_type?: string }>
+      usage?: { cost?: number }
+    }
+    const images = (await Promise.all((json.data ?? []).map(toDataUrl))).filter((x): x is GeneratedImage => !!x)
+    return { images, ...(typeof json.usage?.cost === 'number' ? { cost: json.usage.cost } : {}) }
+  }
+
+  const settled = await Promise.allSettled(
+    Array.from({ length: Math.max(1, opts.count) }, runOne),
+  )
+  const images: GeneratedImage[] = []
+  let cost: number | undefined
+  let firstError: unknown
+  for (const r of settled) {
+    if (r.status === 'fulfilled') {
+      images.push(...r.value.images)
+      if (r.value.cost !== undefined) cost = (cost ?? 0) + r.value.cost
+    } else {
+      firstError ??= r.reason
+    }
+  }
   if (images.length === 0) {
     throw firstError instanceof Error ? firstError : new Error('The model returned no images')
   }

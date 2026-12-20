@@ -19,6 +19,8 @@ export interface AppUpdate {
   version: string
   /** GitHub release page. */
   url: string
+  /** Direct download of the release APK, when the release carries one. */
+  apkUrl: string | null
   notes: string
   publishedAt: string
 }
@@ -63,12 +65,15 @@ export async function fetchLatestUpdate(signal?: AbortSignal): Promise<AppUpdate
       published_at?: string
       draft?: boolean
       prerelease?: boolean
+      assets?: Array<{ name?: string; browser_download_url?: string }>
     }
     if (!data.tag_name || data.draft || data.prerelease) return null
+    const apk = (data.assets ?? []).find((a) => a.name?.toLowerCase().endsWith('.apk'))
     return {
       tag: data.tag_name,
       version: data.tag_name.replace(/^v/i, ''),
       url: data.html_url ?? `https://github.com/${RELEASE_REPO}/releases`,
+      apkUrl: apk?.browser_download_url ?? null,
       notes: data.body ?? '',
       publishedAt: data.published_at ?? '',
     }

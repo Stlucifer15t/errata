@@ -18,6 +18,8 @@ import {
   AttachImageButton,
   MessageImages,
 } from '@/components/chat/image-attachments'
+import { PersonaAvatar } from '@/components/shared/PersonaAvatar'
+import { useActivePersona } from '@/hooks/use-persona'
 
 interface LibrarianChatProps {
   storyId: string
@@ -37,6 +39,7 @@ export function LibrarianChat({ storyId, conversationId, initialInput }: Librari
   const initialInputAppliedRef = useRef<string | null>(null)
   const prevConversationIdRef = useRef<string | null | undefined>(undefined)
   const attachments = useImageAttachments({ storyId, role: 'librarian.chat' })
+  const activePersona = useActivePersona()
 
   // Reset state when conversationId changes
   useEffect(() => {
@@ -279,7 +282,7 @@ export function LibrarianChat({ storyId, conversationId, initialInput }: Librari
           {messages.map((msg, i) => (
             <div
               key={`${msg.role}-${i}`}
-              className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+              className={`flex ${msg.role === 'user' ? 'justify-end items-end gap-2' : 'justify-start'}`}
             >
               <div
                 className={`max-w-[85%] rounded-lg px-3 py-2 text-xs ${
@@ -300,6 +303,9 @@ export function LibrarianChat({ storyId, conversationId, initialInput }: Librari
                   </>
                 )}
               </div>
+              {msg.role === 'user' && activePersona && (
+                <PersonaAvatar persona={activePersona} className="mb-0.5 size-5 shrink-0 border border-border/30" />
+              )}
             </div>
           ))}
 

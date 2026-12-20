@@ -1,14 +1,8 @@
 package com.tealios.errata;
 
-import android.Manifest;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
-import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -18,9 +12,6 @@ import android.provider.MediaStore;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.widget.Toast;
-
-import androidx.core.app.NotificationCompat;
-import androidx.core.content.ContextCompat;
 
 import org.json.JSONObject;
 
@@ -34,13 +25,10 @@ import java.io.OutputStream;
  * The app page is served from the on-device loopback server, which is outside
  * Capacitor's injected origin rules, so this uses a plain JavascriptInterface
  * instead of a Capacitor plugin. It covers what the WebView cannot do on its
- * own: saving downloads, toggling immersive fullscreen, and posting Android
- * notifications (e.g. "a new Errata release is available").
+ * own: saving downloads, toggling immersive fullscreen, posting Android
+ * notifications, and one-tap update installs.
  */
 public class ErrataNative {
-    private static final String UPDATES_CHANNEL_ID = "errata-updates";
-    private static final int UPDATE_NOTIFICATION_ID = 1001;
-
     private final MainActivity activity;
 
     public ErrataNative(MainActivity activity) {
@@ -115,45 +103,42 @@ public class ErrataNative {
     @JavascriptInterface
     public String notify(String title, String body) {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                && ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS)
-                    != PackageManager.PERMISSION_GRANTED) {
+            return UpdateNotifications.notifyUpdate(activity, title, body) ? "true" : "false";
+        } catch (Exception e) {
+            return "false";
+        }
+    }
+
+    /**
+     * Download and install an update APK in one tap. The download runs in
+     * Android's DownloadManager; when it completes, MainActivity opens the
+     * system installer. Returns "true" when the download was queued.
+     */
+    @JavascriptInterface
+    public String installUpdate(String url, String filename) {
+        try {
+            if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) {
                 return "false";
             }
-
-            NotificationManager manager =
-                (NotificationManager) activity.getSystemService(Context.NOTIFICATION_SERVICE);
+            android.app.DownloadManager manager =
+                (android.app.DownloadManager) activity.getSystemService(Context.DOWNLOAD_SERVICE);
             if (manager == null) return "false";
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                NotificationChannel channel = new NotificationChannel(
-                    UPDATES_CHANNEL_ID,
-                    "App updates",
-                    NotificationManager.IMPORTANCE_DEFAULT
-                );
-                channel.setDescription("New Errata releases");
-                manager.createNotificationChannel(channel);
-            }
+            String name = sanitizeFilename(filename == null || filename.isEmpty() ? "errata-update.apk" : filename);
+            if (!name.toLowerCase().endsWith(".apk")) name = name + ".apk";
 
-            Intent openIntent = new Intent(activity, MainActivity.class);
-            openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            PendingIntent pending = PendingIntent.getActivity(
-                activity,
-                0,
-                openIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-            );
+            android.app.DownloadManager.Request request =
+                new android.app.DownloadManager.Request(Uri.parse(url));
+            request.setTitle("Errata update");
+            request.setDescription("Downloading the new release");
+            request.setMimeType("application/vnd.android.package-archive");
+            request.setNotificationVisibility(
+                android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            request.setDestinationInExternalFilesDir(
+                activity, Environment.DIRECTORY_DOWNLOADS, name);
 
-            NotificationCompat.Builder builder = new NotificationCompat.Builder(activity, UPDATES_CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle(title == null ? "Errata" : title)
-                .setContentText(body == null ? "" : body)
-                .setStyle(new NotificationCompat.BigTextStyle().bigText(body == null ? "" : body))
-                .setContentIntent(pending)
-                .setAutoCancel(true)
-                .setPriority(NotificationCompat.PRIORITY_DEFAULT);
-
-            manager.notify(UPDATE_NOTIFICATION_ID, builder.build());
+            long id = manager.enqueue(request);
+            activity.expectUpdateInstall(id, name);
             return "true";
         } catch (Exception e) {
             return "false";

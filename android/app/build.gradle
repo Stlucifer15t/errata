@@ -27,6 +27,10 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    buildFeatures {
+        // BuildConfig.VERSION_NAME drives the background update check.
+        buildConfig = true
+    }
     buildTypes {
         // Release APKs are signed with the same committed debug key as debug
         // builds: the app is distributed by sideloading, and a shared signature
@@ -67,6 +71,8 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     // WebViewCompat.addDocumentStartJavaScript for the read-aloud shim (MainActivity)
     implementation "androidx.webkit:webkit:$androidxWebkitVersion"
+    // Background update checks (UpdateCheckWorker)
+    implementation "androidx.work:work-runtime:2.10.0"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

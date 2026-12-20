@@ -14,6 +14,7 @@ import {
   listImageModels,
   type ImageModelInfo,
 } from '../images/openrouter'
+import { fetchProviderModels } from '../config/provider-models'
 import { defaultKindFor, withHouseStyle, writeIllustrationPrompt, writeImagePrompt } from '../images/prompt'
 import { attachIllustration, keepImage } from '../images/attach'
 import {
@@ -82,7 +83,7 @@ export interface ImageGenerationStatus {
 }
 
 function eligibleProviders(config: GlobalConfig): ProviderConfig[] {
-  return config.providers.filter((p) => p.enabled && isOpenRouterProvider(p))
+  return config.providers.filter((p) => p.enabled)
 }
 
 /** Resolve the configured image provider + model, or explain why there isn't one. */
@@ -94,7 +95,6 @@ export function resolveImageSetup(config: GlobalConfig):
   const provider = config.providers.find((p) => p.id === providerId)
   if (!provider) return { ok: false, reason: 'provider-missing' }
   if (!provider.enabled) return { ok: false, reason: 'provider-disabled' }
-  if (!isOpenRouterProvider(provider)) return { ok: false, reason: 'provider-unsupported' }
   if (!modelId) return { ok: false, reason: 'no-model' }
   return { ok: true, provider, modelId }
 }
@@ -157,12 +157,33 @@ export function imageRoutes(dataDir: string) {
     .get('/config/image-generation/models', async ({ query, set }) => {
       const config = await getGlobalConfig(dataDir)
       const provider = config.providers.find((p) => p.id === query.providerId)
-      if (!provider || !isOpenRouterProvider(provider)) {
+      if (!provider) {
         set.status = 404
-        return { error: 'Choose an OpenRouter provider', models: [] }
+        return { error: 'Provider not found', models: [] }
       }
+      if (isOpenRouterProvider(provider)) {
+        try {
+          return { models: await listImageModels(provider) }
+        } catch (err) {
+          set.status = 502
+          return { error: err instanceof Error ? err.message : String(err), models: [] }
+        }
+      }
+      // Other providers have no image-specific catalog: offer their model list
+      // and let the user pick the model that can generate images.
       try {
-        return { models: await listImageModels(provider) }
+        const { models, error } = await fetchProviderModels(provider)
+        if (error) return { models: [], error }
+        return {
+          models: models.map((m): ImageModelInfo => ({
+            id: m.id,
+            name: m.id,
+            aspectRatios: [],
+            maxPerRequest: 1,
+            supportsReferences: false,
+            maxReferences: 0,
+          })),
+        }
       } catch (err) {
         set.status = 502
         return { error: err instanceof Error ? err.message : String(err), models: [] }

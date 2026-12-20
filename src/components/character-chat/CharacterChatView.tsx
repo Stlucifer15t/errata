@@ -14,6 +14,8 @@ import {
   type ChatMessage,
 } from '@/components/chat/ChatMessageParts'
 import { CharacterAvatar } from '@/components/shared/CharacterAvatar'
+import { PersonaAvatar } from '@/components/shared/PersonaAvatar'
+import { useActivePersona } from '@/hooks/use-persona'
 import { ChatConfig } from './ChatConfig'
 import {
   useImageAttachments,
@@ -45,6 +47,7 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
   const [error, setError] = useState<string | null>(null)
   const [showConversations, setShowConversations] = useState(false)
   const attachments = useImageAttachments({ storyId, role: 'character-chat.chat' })
+  const activePersona = useActivePersona()
 
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -341,7 +344,7 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
             return (
               <div
                 key={`${msg.role}-${i}`}
-                className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'} ${
+                className={`flex ${msg.role === 'user' ? 'justify-end items-end gap-2' : 'justify-start'} ${
                   isFirstAssistantInGroup ? 'items-start gap-2.5' : msg.role === 'assistant' ? 'pl-[34px]' : ''
                 }`}
               >
@@ -376,6 +379,9 @@ export function CharacterChatView({ storyId, initialCharacterId, onClose }: Char
                     </>
                   )}
                 </div>
+                {msg.role === 'user' && activePersona && (
+                  <PersonaAvatar persona={activePersona} className="mb-0.5 size-6 shrink-0 border border-border/30" />
+                )}
               </div>
             )
           })}

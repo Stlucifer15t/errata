@@ -10,6 +10,8 @@
 interface ErrataNativeBridge {
   saveFile?: (filename: string, mimeType: string, base64: string) => string
   setFullscreen?: (enabled: boolean) => void
+  notify?: (title: string, body: string) => string
+  installUpdate?: (url: string, filename: string) => string
 }
 
 function nativeBridge(): ErrataNativeBridge | null {
@@ -31,6 +33,24 @@ export function setNativeFullscreen(enabled: boolean): void {
     nativeBridge()?.setFullscreen?.(enabled)
   } catch {
     // Native bridge unavailable (browser/desktop) or failed; nothing to do.
+  }
+}
+
+/** Whether the Android shell can download and install an update APK itself. */
+export function hasNativeInstall(): boolean {
+  return typeof nativeBridge()?.installUpdate === 'function'
+}
+
+/**
+ * Hand an update APK URL to the Android shell: it downloads in the
+ * background and opens the system installer when done. Returns false when
+ * unsupported or the download could not be queued.
+ */
+export function installNativeUpdate(url: string, filename: string): boolean {
+  try {
+    return nativeBridge()?.installUpdate?.(url, filename) === 'true'
+  } catch {
+    return false
   }
 }
 
