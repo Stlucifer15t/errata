@@ -24,6 +24,7 @@ import { erratanetRoutes } from './routes/erratanet'
 import { erratanetAgentConfigRoutes } from './routes/erratanet-agent-config'
 import { storySetupRoutes } from './routes/story-setup'
 import { imageRoutes } from './routes/images'
+import { proseCheckRoutes } from './routes/prose-check'
 
 const DATA_DIR = process.env.DATA_DIR ?? './data'
 
@@ -137,6 +138,7 @@ export function createApp(dataDir: string = DATA_DIR) {
     .use(attachmentRoutes(dataDir))
     .use(generationRoutes(dataDir))
     .use(proseChainRoutes(dataDir))
+    .use(proseCheckRoutes(dataDir))
     .use(configRoutes(dataDir))
     .use(agentBlockRoutes(dataDir))
     .use(tokenUsageRoutes(dataDir))

@@ -3,7 +3,7 @@ import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
-import { PenLine, ArrowRight, Pause, Compass, RefreshCw, Loader2, PenSquare, Type } from 'lucide-react'
+import { PenLine, ArrowRight, Pause, Compass, RefreshCw, Loader2, PenSquare, Type, Dices } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { SuggestionDirection, ClarifyQuestion, Clarification } from '@/lib/api/types'
 import { QuestionCard } from '@/components/generation/QuestionCard'
@@ -40,6 +40,25 @@ const STORAGE_KEY = 'errata:generation-mode'
 
 const DEFAULT_CONTINUE_INSTRUCTION = 'Continue the story naturally. Write the next scene, advancing the plot and developing characters.'
 const DEFAULT_SCENE_SETTING_INSTRUCTION = "Continue the story without advancing the plot. Focus on atmosphere, internal thoughts, sensory details, or character moments. Don't introduce new events or move the story forward."
+
+/**
+ * Creative constraints the dice button can drop into the input. Limits force
+ * fresher choices than "write something good" does.
+ */
+const CONSTRAINT_ROULETTE = [
+  'Keep this scene in one location.',
+  'No adverbs.',
+  'Write it in 200 words or fewer.',
+  'No dialogue in this scene.',
+  'Start with a physical action, not a feeling.',
+  'End on an unresolved beat.',
+  'One point of view, no head-hopping.',
+  'No similes or metaphors.',
+  'One concrete sensory detail per paragraph.',
+  'Advance time by no more than a minute.',
+  'Something interrupts before the scene resolves.',
+  'Write it as a letter or diary entry.',
+]
 
 export function InlineGenerationInput({
   storyId,
@@ -685,7 +704,23 @@ export function InlineGenerationInput({
               </div>
             )}
             {mode === 'freeform' && (
-              <AttachImageButton attachments={attachments} disabled={isGenerating} className="size-7" />
+              <>
+                <AttachImageButton attachments={attachments} disabled={isGenerating} className="size-7" />
+                <button
+                  type="button"
+                  title="Add a random creative constraint"
+                  aria-label="Add a random creative constraint"
+                  disabled={isGenerating}
+                  onClick={() => {
+                    const constraint = CONSTRAINT_ROULETTE[Math.floor(Math.random() * CONSTRAINT_ROULETTE.length)]
+                    setInput((prev) => (prev.trim() ? `${prev.trim()}\n\nConstraint: ${constraint}` : `Constraint: ${constraint}`))
+                    requestAnimationFrame(() => textareaRef.current?.focus())
+                  }}
+                  className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground disabled:opacity-40"
+                >
+                  <Dices className="size-3.5" />
+                </button>
+              </>
             )}
           </div>
 

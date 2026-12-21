@@ -161,6 +161,11 @@ export const StoryMetaSchema = z.object({
       imageReferences: z.array(z.string()).max(8).optional(),
       disableThinking: z.boolean().default(false),
       expandThoughtsByDefault: z.boolean().default(true),
+      /**
+       * Words and phrases the writer must avoid. Injected into the prompt and
+       * checked by the prose checker. Empty = no custom rules.
+       */
+      styleAvoid: z.array(z.string()).default([]),
       // erratanet provenance. Absent for purely local stories.
       erratanet: z
         .object({

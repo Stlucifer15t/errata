@@ -42,6 +42,7 @@ import {
   Palette,
   ArrowLeftRight,
   Plus,
+  ScanText,
 } from 'lucide-react'
 import { useHelp } from '@/hooks/use-help'
 import { componentId } from '@/lib/dom-ids'
@@ -59,6 +60,7 @@ export type SidebarSection =
   | 'media'
   | 'archive'
   | 'branches'
+  | 'prose-check'
   | 'context-order'
   | 'agents'
   | 'settings'
@@ -355,6 +357,19 @@ export function StorySidebar({
                   >
                     <GitBranch className="size-4" />
                     <span>Timelines</span>
+                    <ChevronRight className="ml-auto size-3.5 text-muted-foreground" />
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    isActive={activeSection === 'prose-check'}
+                    onClick={() => handleToggle('prose-check')}
+                    tooltip="Prose Check"
+                    data-component-id="sidebar-section-prose-check"
+                  >
+                    <ScanText className="size-4" />
+                    <span>Prose Check</span>
                     <ChevronRight className="ml-auto size-3.5 text-muted-foreground" />
                   </SidebarMenuButton>
                 </SidebarMenuItem>

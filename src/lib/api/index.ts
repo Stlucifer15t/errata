@@ -10,6 +10,7 @@ export { generation } from './generation'
 export { librarian } from './librarian'
 export { config, type OpenRouterCatalogModel, type ConnectionTestResult } from './config'
 export { proseChain } from './prose-chain'
+export { proseCheck } from './prose-check'
 export { plugins } from './plugins'
 export { settings } from './settings'
 export { blocks } from './blocks'
@@ -61,6 +62,7 @@ import { generation } from './generation'
 import { librarian } from './librarian'
 import { config } from './config'
 import { proseChain } from './prose-chain'
+import { proseCheck } from './prose-check'
 import { plugins } from './plugins'
 import { settings } from './settings'
 import { blocks } from './blocks'
@@ -84,6 +86,7 @@ export const api = {
   librarian,
   config,
   proseChain,
+  proseCheck,
   plugins,
   settings,
   blocks,

@@ -65,6 +65,8 @@ export interface StoryMeta {
     imageReferences?: string[]
     disableThinking?: boolean
     expandThoughtsByDefault?: boolean
+    /** Words and phrases the writer must avoid (Settings > Generation > Style). */
+    styleAvoid?: string[]
     /** erratanet provenance: installed-from pack and/or where this story is published. */
     erratanet?: {
       pack?: string

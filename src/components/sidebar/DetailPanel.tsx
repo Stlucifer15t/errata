@@ -10,6 +10,7 @@ import { StoryInfoPanel } from './StoryInfoPanel'
 import { SettingsView } from './SettingsView'
 import { LibrarianPanel } from './LibrarianPanel'
 import { ArchivePanel } from './ArchivePanel'
+import { ProseCheckPanel } from './ProseCheckPanel'
 import { TimelineManagerPanel } from './TimelineManagerPanel'
 import { FragmentTypesPanel } from './FragmentTypesPanel'
 import { Button } from '@/components/ui/button'
@@ -59,6 +60,7 @@ const SECTION_TITLES: Record<string, string> = {
   media: 'Media',
   archive: 'Archive',
   branches: 'Timelines',
+  'prose-check': 'Prose Check',
   'context-order': 'Fragment Order',
   blocks: 'Block Editor',
   agents: 'Agents',
@@ -242,6 +244,10 @@ export function DetailPanel({
 
       {activeSection === 'branches' && (
         <TimelineManagerPanel storyId={storyId} />
+      )}
+
+      {activeSection === 'prose-check' && (
+        <ProseCheckPanel storyId={storyId} onSelect={onSelectFragment} />
       )}
 
       {SECTION_TO_TYPE[activeSection] && (

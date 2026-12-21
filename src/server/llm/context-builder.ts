@@ -3,6 +3,7 @@ import { listGlobalFragments } from '../fragments/global-fragments'
 import { expandMessagesMacros, type MacroVars } from './macros'
 import { registry } from '../fragments/registry'
 import { instructionRegistry } from '../instructions'
+import { styleRulesSuffix } from './instruction-texts'
 import { createLogger } from '../logging'
 import { getActiveProseIds, findSectionIndex, getProseChain } from '../fragments/prose-chain'
 import type { Fragment, StoryMeta } from '../fragments/schema'
@@ -518,12 +519,16 @@ export function createDefaultBlocks(state: ContextBuildState, opts: AssembleOpti
 
   const blocks: ContextBlock[] = []
 
+  // Author's own style rules ("never use these words") ride on the writer's
+  // system instructions; the prose checker flags them afterwards too.
+  const styleRules = styleRulesSuffix(story.settings.styleAvoid)
+
   // --- System blocks ---
 
   blocks.push({
     id: 'instructions',
     role: 'system',
-    content: instructionRegistry.resolve('generation.system', state.modelId),
+    content: instructionRegistry.resolve('generation.system', state.modelId) + styleRules,
     order: 100,
     source: 'builtin',
   })

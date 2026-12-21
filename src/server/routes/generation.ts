@@ -367,7 +367,7 @@ export function generationRoutes(dataDir: string) {
                 // knowledge AND no brief — strictly worse than the full context.
                 // Fall back to the full context (writerMessages already === modelMessages).
                 if (prewriterResult.brief.trim()) {
-                  const writerBlocks = createWriterBriefBlocks(ctxState.proseFragments, prewriterResult.brief, toolLinesList, resolvedModelId)
+                  const writerBlocks = createWriterBriefBlocks(ctxState.proseFragments, prewriterResult.brief, toolLinesList, resolvedModelId, story.settings.styleAvoid)
                   const finalWriterBlocks = await applyBlockConfig(writerBlocks, agentConfig, scriptContext)
                   let writerCompiled = compileBlocks(finalWriterBlocks)
                   writerCompiled = await expandMessagesFragmentTags(writerCompiled, dataDir, params.storyId)

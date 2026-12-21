@@ -32,6 +32,7 @@ export const settings = {
     imageReferences?: string[]
     disableThinking?: boolean
     expandThoughtsByDefault?: boolean
+    styleAvoid?: string[]
   }) =>
     apiFetch<StoryMeta>(`/stories/${storyId}/settings`, {
       method: 'PATCH',

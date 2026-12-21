@@ -175,6 +175,9 @@ export function storyRoutes(dataDir: string) {
         ...(body.enableHierarchicalSummary !== undefined ? { enableHierarchicalSummary: body.enableHierarchicalSummary } : {}),
         ...(body.disableThinking !== undefined ? { disableThinking: body.disableThinking } : {}),
         ...(body.expandThoughtsByDefault !== undefined ? { expandThoughtsByDefault: body.expandThoughtsByDefault } : {}),
+        ...(body.styleAvoid !== undefined
+          ? { styleAvoid: [...new Set(body.styleAvoid.map((w) => w.trim()).filter(Boolean))] }
+          : {}),
       }
 
       const applyGuidedPrompt = (
@@ -247,6 +250,7 @@ export function storyRoutes(dataDir: string) {
         imageReferences: t.Optional(t.Array(t.String(), { maxItems: 8 })),
         disableThinking: t.Optional(t.Boolean()),
         expandThoughtsByDefault: t.Optional(t.Boolean()),
+        styleAvoid: t.Optional(t.Array(t.String({ maxLength: 120 }), { maxItems: 100 })),
       }),
       detail: { summary: 'Update story settings' },
     })

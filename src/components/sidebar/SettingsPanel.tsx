@@ -13,6 +13,7 @@ import { ImageGenerationSettings } from '@/components/settings/ImageGenerationSe
 import { SharingPanel } from '@/components/settings/SharingPanel'
 import { ProseColorsControls } from '@/components/settings/ProseColorsPanel'
 import { CustomTransformsControls } from '@/components/settings/CustomTransformsPanel'
+import { StyleAvoidRules } from '@/components/settings/StyleAvoidRules'
 import { DesktopUpdatesControls } from '@/components/settings/DesktopUpdatesPanel'
 import { DesktopStorageControls, hasDesktopStorage } from '@/components/settings/DesktopStoragePanel'
 import { AboutSection } from '@/components/settings/AboutPanel'
@@ -724,6 +725,14 @@ export function SettingsPanel({
                 label="Toggle expand thinking by default"
               />
             </SettingRow>
+          </SettingsGroup>
+
+          <SettingsGroup title="Style" description="How the writer sounds, beyond the story's guidelines.">
+            <StyleAvoidRules
+              story={story}
+              onUpdate={(data) => updateMutation.mutate(data)}
+              isPending={updateMutation.isPending}
+            />
           </SettingsGroup>
 
           <SettingsGroup title="Context" description="How the prompt is assembled before generation starts.">

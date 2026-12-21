@@ -6,6 +6,7 @@ import { appendImagesToLastUserMessage } from '../attachments/messages'
 import { compileBlocks, expandMessagesFragmentTags, type ContextBlock, type ContextMessage } from './context-builder'
 import { compileAgentContext } from '../agents/compile-agent-context'
 import { instructionRegistry } from '../instructions'
+import { styleRulesSuffix } from './instruction-texts'
 import { registry } from '../fragments/registry'
 import { buildContextState } from './context-builder'
 import type { AgentBlockContext } from '../agents/agent-block-context'
@@ -522,6 +523,7 @@ export function createWriterBriefBlocks(
   brief: string,
   toolLines: string[],
   modelId?: string,
+  styleAvoid?: string[],
 ): ContextBlock[] {
   const blocks: ContextBlock[] = []
   const normalizedBrief = brief
@@ -532,7 +534,7 @@ export function createWriterBriefBlocks(
   blocks.push({
     id: 'instructions',
     role: 'system' as const,
-    content: instructionRegistry.resolve('generation.writer-brief.system', modelId),
+    content: instructionRegistry.resolve('generation.writer-brief.system', modelId) + styleRulesSuffix(styleAvoid),
     order: 100,
     source: 'builtin',
   })
