@@ -86,7 +86,9 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
       spec_version: parsed.card.specVersion,
     })
 
-    sessionStorage.setItem('errata:pending-card-import', JSON.stringify({
+    // Per-story key: importing several cards at once must not overwrite the
+    // pending import of the earlier stories.
+    sessionStorage.setItem(`errata:pending-card-import:${newStory.id}`, JSON.stringify({
       type: imageDataUrl ? 'png' : 'json',
       imageDataUrl: imageDataUrl ?? undefined,
       cardJson,

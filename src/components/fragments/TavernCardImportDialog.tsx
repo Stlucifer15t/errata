@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
+import { expandMacros, type MacroVars } from '@/lib/macros'
 import { importTavernCard, importedCharacterFromParsed, isTavernCardPng, parseCardJson, type ImportedCharacter, type ParsedCharacterCard } from '@/lib/importers/tavern-card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -48,6 +49,20 @@ export function TavernCardImportDialog({
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [parseError, setParseError] = useState<string | null>(null)
   const [importImages, setImportImages] = useState(true)
+
+  // Active persona, so {{user}} in card text is imported as the user's name.
+  const { data: globalConfig } = useQuery({
+    queryKey: ['global-config'],
+    queryFn: () => api.config.getProviders(),
+  })
+  const macroVars: MacroVars = useMemo(() => {
+    const personas = globalConfig?.persona?.personas ?? []
+    const active = personas.find((p) => p.id === globalConfig?.persona?.activePersonaId) ?? personas[0]
+    return {
+      user: active?.name.trim() || 'User',
+      userDescription: active?.description.trim() || '',
+    }
+  }, [globalConfig])
 
   useEffect(() => {
     if (!open) {
@@ -190,6 +205,9 @@ export function TavernCardImportDialog({
         // already embedded in the card, and each one becomes an image fragment
         // the user would have to clean up afterwards.
         const meta: Record<string, unknown> = { ...character.meta }
+        if (typeof meta.firstMessage === 'string') meta.firstMessage = expandMacros(meta.firstMessage, macroVars)
+        if (typeof meta.scenario === 'string') meta.scenario = expandMacros(meta.scenario, macroVars)
+        if (typeof meta.systemPrompt === 'string') meta.systemPrompt = expandMacros(meta.systemPrompt, macroVars)
         if (importImages && imageDataUrl) {
           const imageFragment = await api.fragments.create(storyId, {
             type: 'image',
@@ -202,8 +220,8 @@ export function TavernCardImportDialog({
         const charFragment = await api.fragments.create(storyId, {
           type: character.type,
           name: character.name,
-          description: character.description,
-          content: character.content,
+          description: expandMacros(character.description, macroVars),
+          content: expandMacros(character.content, macroVars),
           tags: character.tags,
           meta,
         })

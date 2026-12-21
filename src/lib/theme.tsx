@@ -100,6 +100,12 @@ export function useFullscreen(): [boolean, (v: boolean) => void] {
     return () => window.removeEventListener(FULLSCREEN_EVENT, handler)
   }, [])
 
+  // In fullscreen the safe-area padding (status bar / cutout / gesture bar)
+  // would keep the UI boxed in below the camera cutout, so it is dropped.
+  useEffect(() => {
+    document.documentElement.classList.toggle('immersive', value)
+  }, [value])
+
   const set = useCallback((v: boolean) => {
     setValue(v)
     localStorage.setItem(FULLSCREEN_KEY, String(v))

@@ -271,18 +271,16 @@ export function CharacterCardImportDialog({
 
   // ── Derived state ──────────────────────────────────────────────────
 
-  // Expand {{user}} in the opening message for display and import, so the
-  // greeting reads with the active persona's name instead of the raw macro.
+  // Expand {{user}} / {{user_description}} in imported card text, so the
+  // opening message reads with the active persona's name instead of the raw
+  // macro (the persona can still change later; the server expands macros in
+  // prompts at request time for fragments that keep them).
   const displayItems = useMemo(
-    () => (cardData?.items ?? []).map((item) =>
-      item.source === 'first-message'
-        ? {
-            ...item,
-            content: expandMacros(item.content, macroVars),
-            description: expandMacros(item.description, macroVars),
-          }
-        : item,
-    ),
+    () => (cardData?.items ?? []).map((item) => ({
+      ...item,
+      content: expandMacros(item.content, macroVars),
+      description: expandMacros(item.description, macroVars),
+    })),
     [cardData, macroVars],
   )
 

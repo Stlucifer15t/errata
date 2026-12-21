@@ -166,7 +166,7 @@ function StoryListPage() {
                   description: parsed.card.description.slice(0, 250) || 'Imported from character card',
                   coverImage: imageDataUrl,
                 })
-                sessionStorage.setItem('errata:pending-card-import', JSON.stringify({
+                sessionStorage.setItem(`errata:pending-card-import:${newStory.id}`, JSON.stringify({
                   type: 'png',
                   imageDataUrl,
                   cardJson: JSON.stringify({
@@ -218,7 +218,7 @@ function StoryListPage() {
                 name: parsed.card.name,
                 description: parsed.card.description.slice(0, 250) || 'Imported from character card',
               })
-              sessionStorage.setItem('errata:pending-card-import', JSON.stringify({
+              sessionStorage.setItem(`errata:pending-card-import:${newStory.id}`, JSON.stringify({
                 type: 'json',
                 cardJson: text,
               }))

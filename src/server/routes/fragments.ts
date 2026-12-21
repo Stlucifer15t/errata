@@ -27,7 +27,7 @@ import { reanalyzeAfterProseChange } from '../librarian/reanalyze'
 import { createLogger } from '../logging'
 import { installFragmentBundle } from '../erratanet/pack-install'
 import type { Fragment } from '../fragments/schema'
-import { listGlobalFragments, makeFragmentGlobal, removeGlobalFragment, GLOBAL_FRAGMENT_TYPES } from '../fragments/global-fragments'
+import { listGlobalFragments, makeFragmentGlobal, removeGlobalFragment, updateGlobalFragment, GLOBAL_FRAGMENT_TYPES } from '../fragments/global-fragments'
 import type { FragmentBundleData } from '@/lib/fragment-clipboard'
 
 function hasMaterialProseChange(before: Fragment, after: Fragment): boolean {
@@ -420,6 +420,27 @@ export function fragmentRoutes(dataDir: string) {
       return { ok: true }
     }, {
       detail: { summary: 'Remove a fragment from the global pool' },
+    })
+
+    .put('/global-fragments/:type/:fragmentId', async ({ params, body, set }) => {
+      const updated = await updateGlobalFragment(dataDir, params.type, params.fragmentId, {
+        ...(body.name !== undefined ? { name: body.name } : {}),
+        ...(body.description !== undefined ? { description: body.description } : {}),
+        ...(body.content !== undefined ? { content: body.content } : {}),
+      })
+      if (!updated) {
+        set.status = 404
+        return { error: 'Global fragment not found' }
+      }
+      logger.info('Global fragment updated', { type: params.type, fragmentId: params.fragmentId })
+      return updated
+    }, {
+      detail: { summary: 'Edit a fragment in the global pool' },
+      body: t.Object({
+        name: t.Optional(t.String()),
+        description: t.Optional(t.String()),
+        content: t.Optional(t.String()),
+      }),
     })
 
     // --- Fragment reorder (bulk) ---

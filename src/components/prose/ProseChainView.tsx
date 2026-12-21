@@ -91,6 +91,10 @@ function StreamingSection({
   setThoughtSteps,
   setFragmentCountBeforeGeneration,
   onGenerationSettled,
+  sentInput,
+  generationError,
+  onDismissError,
+  onRetryInput,
 }: {
   storyId: string
   proseFragmentCount: number
@@ -104,6 +108,10 @@ function StreamingSection({
   setThoughtSteps: (v: ThoughtStep[]) => void
   setFragmentCountBeforeGeneration: (v: number | null) => void
   onGenerationSettled?: () => void
+  sentInput: string
+  generationError: string | null
+  onDismissError?: () => void
+  onRetryInput?: (text: string) => void
 }) {
   const queryClient = useQueryClient()
   const followRef = useRef(true)
@@ -151,6 +159,12 @@ function StreamingSection({
 
   const retryRef = useRef(0)
   useEffect(() => {
+    // A failed run keeps the partial text and the error card on screen until
+    // the author dismisses or retries it.
+    if (generationError) {
+      retryRef.current = 0
+      return
+    }
     if (isGenerating || !streamedText || fragmentCountBeforeGeneration === null) {
       retryRef.current = 0
       return
@@ -179,13 +193,21 @@ function StreamingSection({
       queryClient.invalidateQueries({ queryKey: ['proseChain', storyId] })
     }, 400)
     return () => clearTimeout(retryTimeout)
-  }, [proseFragmentCount, lastFragmentContent, isGenerating, streamedText, fragmentCountBeforeGeneration, queryClient, storyId, onGenerationSettled])
+  }, [proseFragmentCount, lastFragmentContent, isGenerating, streamedText, fragmentCountBeforeGeneration, queryClient, storyId, onGenerationSettled, generationError])
 
   return (
     <>
-      {(isGenerating || streamedText) && (
+      {(isGenerating || streamedText || generationError) && (
         <div className="relative mb-6 animate-in fade-in slide-in-from-bottom-2 duration-300" data-component-id="prose-streaming-block">
           <div className="rounded-lg p-4 -mx-4 bg-card/30">
+            {sentInput && (
+              <div className="mb-3 border-l-2 border-primary/30 pl-3">
+                <p className="text-[0.625rem] uppercase tracking-wider text-muted-foreground">You asked</p>
+                <p className="mt-0.5 whitespace-pre-wrap font-prose text-[0.8125rem] leading-relaxed text-foreground/75">
+                  {sentInput}
+                </p>
+              </div>
+            )}
             {thoughtSteps.length > 0 && (
               <GenerationThoughts
                 steps={thoughtSteps}
@@ -195,6 +217,31 @@ function StreamingSection({
               />
             )}
             <StreamMarkdown content={streamedText} streaming={isGenerating} variant="prose" />
+            {generationError && (
+              <div className="mt-3 rounded-md border border-destructive/30 bg-destructive/5 p-3" data-component-id="prose-generation-error">
+                <p className="text-[0.75rem] leading-relaxed text-destructive">{generationError}</p>
+                <div className="mt-2 flex items-center gap-3">
+                  {sentInput && onRetryInput && (
+                    <button
+                      type="button"
+                      onClick={() => onRetryInput(sentInput)}
+                      className="rounded-md bg-destructive/10 px-2 py-1 text-[0.6875rem] font-medium text-destructive hover:bg-destructive/20"
+                    >
+                      Edit & retry
+                    </button>
+                  )}
+                  {onDismissError && (
+                    <button
+                      type="button"
+                      onClick={onDismissError}
+                      className="rounded-md px-2 py-1 text-[0.6875rem] text-muted-foreground hover:text-foreground"
+                    >
+                      Dismiss
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
             {isGenerating && (
               <div className="flex items-center gap-2 mt-3 opacity-60">
                 <Loader2 className="size-3 animate-spin text-muted-foreground" />
@@ -352,6 +399,10 @@ export function ProseChainView({
   const [streamedText, setStreamedText] = useState('')
   const [thoughtSteps, setThoughtSteps] = useState<ThoughtStep[]>([])
   const [fragmentCountBeforeGeneration, setFragmentCountBeforeGeneration] = useState<number | null>(null)
+  // The direction that was sent, echoed in the response area (chat-like).
+  const [sentInput, setSentInput] = useState('')
+  const [generationError, setGenerationError] = useState<string | null>(null)
+  const [retryRequest, setRetryRequest] = useState<{ text: string; id: number } | null>(null)
 
   const [activeIndex, setActiveIndex] = useState(0)
   const [mobileTocOpen, setMobileTocOpen] = useState(false)
@@ -789,6 +840,23 @@ export function ProseChainView({
             setThoughtSteps={setThoughtSteps}
             setFragmentCountBeforeGeneration={setFragmentCountBeforeGeneration}
             onGenerationSettled={revealLatest}
+            sentInput={sentInput}
+            generationError={generationError}
+            onDismissError={() => {
+              setGenerationError(null)
+              setSentInput('')
+              setStreamedText('')
+              setThoughtSteps([])
+              setFragmentCountBeforeGeneration(null)
+            }}
+            onRetryInput={(text) => {
+              setRetryRequest({ text, id: Date.now() })
+              setGenerationError(null)
+              setSentInput('')
+              setStreamedText('')
+              setThoughtSteps([])
+              setFragmentCountBeforeGeneration(null)
+            }}
           />
         </div>
         </CharacterMentionProvider>
@@ -801,16 +869,22 @@ export function ProseChainView({
         <InlineGenerationInput
           storyId={storyId}
           isGenerating={isGenerating}
-          onGenerationStart={() => {
+          retryRequest={retryRequest}
+          onGenerationStart={(input) => {
             setIsGenerating(true)
             setStreamedText('')
             setThoughtSteps([])
+            setGenerationError(null)
+            setSentInput(input)
             setFragmentCountBeforeGeneration(orderedProseFragments.length)
           }}
           onGenerationStream={setStreamedText}
           onGenerationThoughts={setThoughtSteps}
           onGenerationComplete={() => setIsGenerating(false)}
-          onGenerationError={() => setIsGenerating(false)}
+          onGenerationError={(message) => {
+            setIsGenerating(false)
+            setGenerationError(message)
+          }}
         />
       </div>
 

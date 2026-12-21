@@ -105,6 +105,31 @@ export async function removeGlobalFragment(dataDir: string, type: string, fragme
   return true
 }
 
+/**
+ * Edit a global fragment in the pool itself. Returns null when it is not there.
+ * The story-local source is not touched: the pool copy is the shared one.
+ */
+export async function updateGlobalFragment(
+  dataDir: string,
+  type: string,
+  fragmentId: string,
+  updates: Partial<Pick<Fragment, 'name' | 'description' | 'content'>>,
+): Promise<Fragment | null> {
+  if (!SAFE_TYPE_RE.test(type) || !SAFE_ID_RE.test(fragmentId)) return null
+  const path = join(globalFragmentsRoot(dataDir), type, `${fragmentId}.json`)
+  const existing = await readFragmentFile(path)
+  if (!existing) return null
+  const updated: Fragment = {
+    ...existing,
+    ...(updates.name !== undefined ? { name: updates.name } : {}),
+    ...(updates.description !== undefined ? { description: updates.description } : {}),
+    ...(updates.content !== undefined ? { content: updates.content } : {}),
+    updatedAt: new Date().toISOString(),
+  }
+  await writeJsonAtomic(path, updated)
+  return updated
+}
+
 /** Get one global fragment by id (any type). */
 export async function getGlobalFragment(dataDir: string, fragmentId: string): Promise<Fragment | null> {
   const all = await listGlobalFragments(dataDir)

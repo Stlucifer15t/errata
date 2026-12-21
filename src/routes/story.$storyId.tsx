@@ -186,11 +186,19 @@ function StoryEditorPage() {
     localStorage.setItem(`errata:last-accessed:${storyId}`, new Date().toISOString())
   }, [storyId])
 
-  // Check for pending card import (from homepage drag-drop)
+  // Check for pending card import (from homepage import/drag-drop). Keyed per
+  // story so importing several cards at once keeps each one's data.
   useEffect(() => {
-    const raw = sessionStorage.getItem('errata:pending-card-import')
+    const key = `errata:pending-card-import:${storyId}`
+    // One release kept a single shared key; consume it if it is ours.
+    const legacy = sessionStorage.getItem('errata:pending-card-import')
+    if (legacy) {
+      sessionStorage.removeItem('errata:pending-card-import')
+      sessionStorage.setItem(key, legacy)
+    }
+    const raw = sessionStorage.getItem(key)
     if (!raw) return
-    sessionStorage.removeItem('errata:pending-card-import')
+    sessionStorage.removeItem(key)
     try {
       const pending = JSON.parse(raw) as { type: 'json' | 'png'; cardJson: string; imageDataUrl?: string }
       const parsed = parseCardJson(pending.cardJson)

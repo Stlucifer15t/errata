@@ -54,6 +54,11 @@ export const fragments = {
     apiFetch<{ ok: boolean }>(`/global-fragments/${encodeURIComponent(type)}/${fragmentId}`, {
       method: 'DELETE',
     }),
+  updateGlobal: (type: string, fragmentId: string, data: { name?: string; description?: string; content?: string }) =>
+    apiFetch<Fragment>(`/global-fragments/${encodeURIComponent(type)}/${fragmentId}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
   // Revert
   revert: (storyId: string, fragmentId: string) =>
     apiFetch<Fragment>(`/stories/${storyId}/fragments/${fragmentId}/revert`, { method: 'POST' }),

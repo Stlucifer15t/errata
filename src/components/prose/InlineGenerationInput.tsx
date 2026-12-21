@@ -25,11 +25,15 @@ type InputMode = 'freeform' | 'guided' | 'compose'
 interface InlineGenerationInputProps {
   storyId: string
   isGenerating: boolean
-  onGenerationStart: () => void
+  /** The direction that was sent, echoed in the response area. */
+  onGenerationStart: (input: string) => void
   onGenerationStream: (text: string) => void
   onGenerationThoughts?: (steps: ThoughtStep[]) => void
   onGenerationComplete: () => void
-  onGenerationError: () => void
+  /** A failed run: shown in the response area, not next to the input. */
+  onGenerationError: (message: string) => void
+  /** Text refilled into the input by the response area's retry action. */
+  retryRequest?: { text: string; id: number } | null
 }
 
 const STORAGE_KEY = 'errata:generation-mode'
@@ -45,6 +49,7 @@ export function InlineGenerationInput({
   onGenerationThoughts,
   onGenerationComplete,
   onGenerationError,
+  retryRequest,
 }: InlineGenerationInputProps) {
   const queryClient = useQueryClient()
   const [input, setInput] = useState('')
@@ -172,14 +177,10 @@ export function InlineGenerationInput({
   }, [composeInput])
 
   const prewriterDirectionsRef = useRef<SuggestionDirection[] | null>(null)
-  // Whether the current generation was started from text the author typed,
-  // so a failure can put it back into the input.
-  const sentFromBoxRef = useRef(false)
-
   const handleGenerateWithInput = useCallback(async (generationInput: string, clarifications: Clarification[] = [], round = 0, images: string[] = []) => {
     if (!generationInput.trim() || isGenerating) return
 
-    onGenerationStart()
+    onGenerationStart(generationInput)
     setError(null)
     setPendingQuestions(null)
     prewriterDirectionsRef.current = null
@@ -288,25 +289,18 @@ export function InlineGenerationInput({
       }
 
       setInput('')
-      sentFromBoxRef.current = false
       if (images.length) clearAttachments()
       onGenerationComplete()
     } catch (err) {
       // User-initiated abort — not an error
       if (ac.signal.aborted) {
-        sentFromBoxRef.current = false
         await queryClient.invalidateQueries({ queryKey: ['fragments', storyId] })
         await queryClient.invalidateQueries({ queryKey: ['proseChain', storyId] })
         onGenerationComplete()
       } else {
-        setError(err instanceof Error ? err.message : 'Generation failed')
-        // Never lose what the author typed: if the box is empty (cleared by a
-        // path that treated the failure as success), put the sent text back.
-        if (sentFromBoxRef.current) {
-          setInput((prev) => (prev ? prev : generationInput))
-          sentFromBoxRef.current = false
-        }
-        onGenerationError()
+        // The response area shows the failure next to the text that was sent,
+        // so the writing box stays empty and ready for a new direction.
+        onGenerationError(err instanceof Error ? err.message : 'Generation failed')
       }
     } finally {
       abortRef.current = null
@@ -315,9 +309,17 @@ export function InlineGenerationInput({
 
   const handleGenerate = () => {
     if (attachments.isUploading) return
-    sentFromBoxRef.current = true
-    handleGenerateWithInput(input, [], 0, attachments.readyIds)
+    const text = input
+    setInput('')
+    handleGenerateWithInput(text, [], 0, attachments.readyIds)
   }
+
+  // The response area can hand a failed direction back for editing.
+  useEffect(() => {
+    if (!retryRequest) return
+    setInput(retryRequest.text)
+    requestAnimationFrame(() => textareaRef.current?.focus())
+  }, [retryRequest])
 
   const handleAnswers = useCallback((answers: Clarification[]) => {
     const { input: gi, clarifications, round, images } = genCtxRef.current

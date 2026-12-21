@@ -265,6 +265,18 @@ code {
   padding-right: env(safe-area-inset-right, 0px);
 }
 
+/* Immersive fullscreen (Android): the system bars are hidden, so the
+   safe-area padding that reserves room for them (and the camera cutout)
+   would otherwise keep the UI boxed in. Unlayered on purpose so it beats
+   the @utility classes. */
+html.immersive .p-safe,
+html.immersive .pt-safe,
+html.immersive .pb-safe,
+html.immersive .pl-safe,
+html.immersive .px-safe {
+  padding: 0;
+}
+
 @utility font-display {
   font-family: var(--font-display);
 }
