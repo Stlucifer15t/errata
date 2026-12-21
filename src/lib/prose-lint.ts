@@ -89,7 +89,7 @@ const ADVERB_EXCEPTIONS = new Set([
   'jelly', 'belly', 'fully', 'melancholy',
 ])
 
-const ATTRIBUTION_WORDS = /\b(said|says|asked|asks|replied|answer(?:ed)?|murmur(?:ed)?|whisper(?:ed)?|shout(?:ed)?|called|cried|added|continued|muttered|growled|laughed|sighed|snapped|offered|admitted|warned|explained|told|began)\b/i
+const ATTRIBUTION_WORDS = /\b(said|says|asked|asks|replied|answered|murmur(?:ed)?|whisper(?:ed)?|shout(?:ed)?|called|cried|added|continued|muttered|growled|laughed|sighed|snapped|offered|admitted|warned|explained|told|began)\b/i
 
 const MAX_ISSUES_PER_RULE_PER_PASSAGE = 3
 
