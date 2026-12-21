@@ -4,6 +4,19 @@ import { saveFile } from '@/lib/download'
 
 const API_BASE = '/api'
 
+/** Fetch an export and hand it to saveFile (native Downloads on Android). */
+async function downloadStoryFile(url: string, fallbackName: string, mimeType: string): Promise<void> {
+  const res = await fetch(url)
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: res.statusText }))
+    throw new Error(err.error ?? `Export failed: ${res.status}`)
+  }
+  const blob = await res.blob()
+  const disposition = res.headers.get('Content-Disposition') ?? ''
+  const filenameMatch = disposition.match(/filename="?([^"]+)"?/)
+  await saveFile(filenameMatch?.[1] ?? fallbackName, blob, mimeType)
+}
+
 export const stories = {
   list: () => apiFetch<StoryMeta[]>('/stories'),
   get: (id: string) => apiFetch<StoryMeta>(`/stories/${id}`),
@@ -14,16 +27,10 @@ export const stories = {
   delete: (id: string) =>
     apiFetch<{ ok: boolean }>(`/stories/${id}`, { method: 'DELETE' }),
   exportAsZip: async (storyId: string) => {
-    const res = await fetch(`${API_BASE}/stories/${storyId}/export`)
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ error: res.statusText }))
-      throw new Error(err.error ?? `Export failed: ${res.status}`)
-    }
-    const blob = await res.blob()
-    const disposition = res.headers.get('Content-Disposition') ?? ''
-    const filenameMatch = disposition.match(/filename="?([^"]+)"?/)
-    const filename = filenameMatch?.[1] ?? `errata-export.zip`
-    await saveFile(filename, blob, 'application/zip')
+    await downloadStoryFile(`${API_BASE}/stories/${storyId}/export`, 'errata-export.zip', 'application/zip')
+  },
+  exportAsEpub: async (storyId: string) => {
+    await downloadStoryFile(`${API_BASE}/stories/${storyId}/export/epub`, 'story.epub', 'application/epub+zip')
   },
   importFromZip: async (file: File): Promise<StoryMeta> => {
     const formData = new FormData()

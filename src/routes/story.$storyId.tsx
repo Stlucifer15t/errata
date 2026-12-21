@@ -392,6 +392,15 @@ function StoryEditorPage() {
     }
   }, [storyId, story?.name])
 
+  const handleExportEpub = useCallback(async () => {
+    try {
+      await api.stories.exportAsEpub(storyId)
+    } catch (err) {
+      console.error('EPUB export failed', err)
+      window.alert(err instanceof Error ? err.message : 'Could not save the EPUB file')
+    }
+  }, [storyId])
+
   // Listen for paste events — if errata data is on clipboard, offer to import
   useEffect(() => {
     const handlePaste = (e: ClipboardEvent) => {
@@ -632,6 +641,7 @@ function StoryEditorPage() {
         }}
         onDownloadStory={() => api.stories.exportAsZip(storyId)}
         onExportProse={handleExportProse}
+        onExportEpub={handleExportEpub}
         enabledPanelPlugins={enabledPanelPlugins}
         askLibrarianFragmentId={askLibrarianFragmentId}
         askLibrarianPrefill={askLibrarianPrefill}

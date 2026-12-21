@@ -7,6 +7,7 @@ import {
   deleteStory,
 } from '../fragments/storage'
 import { exportStoryAsZip, importStoryFromZip } from '../story-archive'
+import { exportStoryAsEpub } from '../story-epub'
 import type { StoryMeta } from '../fragments/schema'
 
 export function storyRoutes(dataDir: string) {
@@ -121,6 +122,21 @@ export function storyRoutes(dataDir: string) {
         return { error: err instanceof Error ? err.message : 'Export failed' }
       }
     }, { detail: { summary: 'Export story as ZIP archive' } })
+
+    .get('/stories/:storyId/export/epub', async ({ params, set }) => {
+      try {
+        const { buffer, filename } = await exportStoryAsEpub(dataDir, params.storyId)
+        return new Response(buffer.buffer as ArrayBuffer, {
+          headers: {
+            'Content-Type': 'application/epub+zip',
+            'Content-Disposition': `attachment; filename="${filename}"`,
+          },
+        })
+      } catch (err) {
+        set.status = 404
+        return { error: err instanceof Error ? err.message : 'EPUB export failed' }
+      }
+    }, { detail: { summary: 'Export story as an EPUB ebook' } })
 
     .post('/stories/import', async ({ request, set }) => {
       try {

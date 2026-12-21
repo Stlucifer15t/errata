@@ -4,7 +4,7 @@ import { api, type StoryMeta } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { Pencil, Download, Package, Wand2, FileText, ImagePlus, X, ChevronDown, ChevronRight } from 'lucide-react'
+import { Pencil, Download, Package, Wand2, FileText, BookOpen, ImagePlus, X, ChevronDown, ChevronRight } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { UsageSnapshot, UsageEntry } from '@/lib/api/token-usage'
 
@@ -15,6 +15,7 @@ interface StoryInfoPanelProps {
   onExport?: () => void
   onDownloadStory?: () => void
   onExportProse?: () => void
+  onExportEpub?: () => void
 }
 
 function countWords(text: string): number {
@@ -46,7 +47,7 @@ function timeAgo(dateStr: string): string {
   return `${months}mo ago`
 }
 
-export function StoryInfoPanel({ storyId, story, onLaunchWizard, onExport, onDownloadStory, onExportProse }: StoryInfoPanelProps) {
+export function StoryInfoPanel({ storyId, story, onLaunchWizard, onExport, onDownloadStory, onExportProse, onExportEpub }: StoryInfoPanelProps) {
   const queryClient = useQueryClient()
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState(story.name)
@@ -337,6 +338,13 @@ export function StoryInfoPanel({ storyId, story, onLaunchWizard, onExport, onDow
           description="Story text as .txt"
           onClick={() => onExportProse?.()}
           dataComponentId="story-info-prose"
+        />
+        <ActionTile
+          icon={BookOpen}
+          label="EPUB"
+          description="Ebook with chapters"
+          onClick={() => onExportEpub?.()}
+          dataComponentId="story-info-epub"
         />
         {onLaunchWizard && (
           <ActionTile

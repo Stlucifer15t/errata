@@ -37,6 +37,7 @@ interface DetailPanelProps {
   onExport?: () => void
   onDownloadStory?: () => void
   onExportProse?: () => void
+  onExportEpub?: () => void
   enabledPanelPlugins: Array<{
     name: string
     title: string
@@ -99,6 +100,7 @@ export function DetailPanel({
   onExport,
   onDownloadStory,
   onExportProse,
+  onExportEpub,
   enabledPanelPlugins,
   askLibrarianFragmentId,
   askLibrarianPrefill,
@@ -212,7 +214,7 @@ export function DetailPanel({
     <>
       {activeSection === 'story-info' && (
         <ScrollArea className="h-full">
-          <StoryInfoPanel storyId={storyId} story={story} onLaunchWizard={onLaunchWizard} onExport={onExport} onDownloadStory={onDownloadStory} onExportProse={onExportProse} />
+          <StoryInfoPanel storyId={storyId} story={story} onLaunchWizard={onLaunchWizard} onExport={onExport} onDownloadStory={onDownloadStory} onExportProse={onExportProse} onExportEpub={onExportEpub} />
         </ScrollArea>
       )}
 

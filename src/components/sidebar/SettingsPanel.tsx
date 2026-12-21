@@ -14,6 +14,7 @@ import { SharingPanel } from '@/components/settings/SharingPanel'
 import { ProseColorsControls } from '@/components/settings/ProseColorsPanel'
 import { CustomTransformsControls } from '@/components/settings/CustomTransformsPanel'
 import { StyleAvoidRules } from '@/components/settings/StyleAvoidRules'
+import { VoiceFingerprintPanel } from '@/components/settings/VoiceFingerprintPanel'
 import { DesktopUpdatesControls } from '@/components/settings/DesktopUpdatesPanel'
 import { DesktopStorageControls, hasDesktopStorage } from '@/components/settings/DesktopStoragePanel'
 import { AboutSection } from '@/components/settings/AboutPanel'
@@ -733,6 +734,7 @@ export function SettingsPanel({
               onUpdate={(data) => updateMutation.mutate(data)}
               isPending={updateMutation.isPending}
             />
+            <VoiceFingerprintPanel storyId={storyId} />
           </SettingsGroup>
 
           <SettingsGroup title="Context" description="How the prompt is assembled before generation starts.">
