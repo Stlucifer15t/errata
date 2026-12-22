@@ -10,6 +10,8 @@ import { randomUUID } from 'node:crypto'
 import { zipSync } from 'fflate'
 import { getStory, listFragments } from './fragments/storage'
 import { getProseChain } from './fragments/prose-chain'
+import { getGlobalConfig } from './config/storage'
+import { getActivePersona } from './config/schema'
 import type { Fragment, StoryMeta } from './fragments/schema'
 
 export interface EpubResult {
@@ -120,6 +122,9 @@ export async function exportStoryAsEpub(dataDir: string, storyId: string): Promi
   // An empty story still needs a readable, valid book.
   if (chapters.length === 0) chapters.push({ title: story.name || 'Story', content: '' })
 
+  const persona = getActivePersona((await getGlobalConfig(dataDir)).persona)
+  const author = persona?.name.trim() || 'Errata'
+
   const files: Record<string, Uint8Array | [Uint8Array, { level: number }]> = {}
   // mimetype must be the first entry, stored uncompressed.
   files['mimetype'] = [encoder.encode('application/epub+zip'), { level: 0 }]
@@ -151,7 +156,18 @@ p { margin: 0 0 0.8em; text-indent: 1.2em; }
 p:first-of-type { text-indent: 0; }
 .cover { margin: 0; text-align: center; }
 .cover img { max-width: 100%; max-height: 100vh; }
+.titlepage { margin-top: 30vh; text-align: center; }
+.titlepage h1 { font-size: 2em; text-indent: 0; }
+.titlepage .author { text-indent: 0; font-style: italic; }
 `)
+
+  // Title page between cover and chapters.
+  files['OEBPS/title.xhtml'] = encoder.encode(xhtmlDocument(story.name, `<section epub:type="titlepage" class="titlepage">
+  <h1>${escapeXml(story.name)}</h1>
+  <p class="author">${escapeXml(author)}</p>
+</section>`))
+  manifestItems.push('    <item id="title" href="title.xhtml" media-type="application/xhtml+xml"/>')
+  spineItems.push('    <itemref idref="title"/>')
 
   chapters.forEach((chapter, index) => {
     const id = `chapter-${index + 1}`
@@ -167,7 +183,7 @@ p:first-of-type { text-indent: 0; }
   })
 
   const navItems = chapters
-    .map((chapter, index) => `        <li><a href="chapter-${index + 1}.xhtml">${escapeXml(chapter.title)}</a></li>`)
+    .map((chapter, index) => `        <li><a href="chapter-${index + 1}.xhtml">${index + 1}. ${escapeXml(chapter.title)}</a></li>`)
     .join('\n')
   files['OEBPS/nav.xhtml'] = encoder.encode(xhtmlDocument('Contents', `<nav epub:type="toc" id="toc">
   <h1>Contents</h1>
@@ -185,7 +201,7 @@ ${navItems}
     <dc:identifier id="book-id">urn:uuid:${randomUUID()}</dc:identifier>
     <dc:title>${escapeXml(story.name)}</dc:title>
     <dc:language>en</dc:language>
-    <dc:creator>Errata</dc:creator>
+    <dc:creator>${escapeXml(author)}</dc:creator>
     <meta property="dcterms:modified">${modified}</meta>
   </metadata>
   <manifest>

@@ -20,6 +20,8 @@ const RULE_ORDER = [
   'repeated-openings',
   'long-sentence',
   'dialogue-attribution',
+  'pov',
+  'tense',
 ]
 
 function wordBar(words: number, max: number): string {

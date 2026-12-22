@@ -76,7 +76,8 @@ describe('epub export', () => {
     const opf = strFromU8(files['OEBPS/content.opf'])
     expect(opf).toContain('<dc:title>Test Story</dc:title>')
     expect(opf).toContain('itemref idref="chapter-2"')
-    expect(strFromU8(files['OEBPS/nav.xhtml'])).toContain('Chapter Two')
+    expect(strFromU8(files['OEBPS/nav.xhtml'])).toContain('2. Chapter Two')
+    expect(strFromU8(files['OEBPS/title.xhtml'])).toContain('Test Story')
 
     expect(strFromU8(files['OEBPS/chapter-1.xhtml'])).toContain('Opening line.')
     const chapterTwo = strFromU8(files['OEBPS/chapter-2.xhtml'])

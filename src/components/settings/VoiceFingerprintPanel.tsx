@@ -3,7 +3,7 @@
  * habits, and save it as a guideline fragment the writer follows.
  */
 import { useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import { analyzeVoice, voiceGuideline, type VoiceFingerprint } from '@/lib/voice-fingerprint'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,11 @@ export function VoiceFingerprintPanel({ storyId }: { storyId: string }) {
   const [sample, setSample] = useState('')
   const [fingerprint, setFingerprint] = useState<VoiceFingerprint | null>(null)
   const [savedName, setSavedName] = useState<string | null>(null)
+
+  const { data: proseFragments = [] } = useQuery({
+    queryKey: ['fragments', storyId, 'prose'],
+    queryFn: () => api.fragments.list(storyId, 'prose'),
+  })
 
   const saveMutation = useMutation({
     mutationFn: async (content: string) => {
@@ -42,8 +47,29 @@ export function VoiceFingerprintPanel({ storyId }: { storyId: string }) {
         Learn your voice
       </label>
       <p className="text-[0.625rem] text-muted-foreground mb-2 leading-snug">
-        Paste a sample of your writing. It becomes a sticky guideline fragment describing your rhythm, POV, tense, and habits.
+        Paste a sample of your writing, or pick a passage from this story. It becomes a sticky guideline fragment describing your rhythm, POV, tense, and habits.
       </p>
+      {proseFragments.length > 0 && (
+        <select
+          value=""
+          onChange={(e) => {
+            const fragment = proseFragments.find((f) => f.id === e.target.value)
+            if (!fragment) return
+            setSample(fragment.content)
+            setFingerprint(null)
+            setSavedName(null)
+          }}
+          className="mb-2 h-[28px] w-full rounded-md border border-border/40 bg-background px-2 text-[0.6875rem] text-muted-foreground focus:outline-none"
+          aria-label="Use a passage from this story"
+        >
+          <option value="">Use a passage from this story…</option>
+          {proseFragments.map((fragment) => (
+            <option key={fragment.id} value={fragment.id}>
+              {fragment.name || fragment.id}
+            </option>
+          ))}
+        </select>
+      )}
       <textarea
         value={sample}
         onChange={(e) => { setSample(e.target.value); setFingerprint(null); setSavedName(null) }}

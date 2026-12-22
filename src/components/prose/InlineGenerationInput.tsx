@@ -73,6 +73,7 @@ export function InlineGenerationInput({
   const queryClient = useQueryClient()
   const [input, setInput] = useState('')
   const [composeInput, setComposeInput] = useState('')
+  const [constraints, setConstraints] = useState<string[]>([])
   const [isComposing, setIsComposing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isFocused, setIsFocused] = useState(false)
@@ -328,8 +329,9 @@ export function InlineGenerationInput({
 
   const handleGenerate = () => {
     if (attachments.isUploading) return
-    const text = input
+    const text = [input.trim(), ...constraints.map((c) => `Constraint: ${c}`)].filter(Boolean).join('\n\n')
     setInput('')
+    setConstraints([])
     handleGenerateWithInput(text, [], 0, attachments.readyIds)
   }
 
@@ -481,6 +483,26 @@ export function InlineGenerationInput({
         {/* Freeform mode — original textarea */}
         {mode === 'freeform' && (
           <div onDragOver={attachments.handleDragOver} onDrop={attachments.handleDrop}>
+            {constraints.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 px-4 pt-2">
+                {constraints.map((constraint) => (
+                  <span
+                    key={constraint}
+                    className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/5 py-0.5 pl-2 pr-1 text-[0.625rem] text-primary/80"
+                  >
+                    {constraint}
+                    <button
+                      type="button"
+                      aria-label={`Remove constraint: ${constraint}`}
+                      onClick={() => setConstraints((prev) => prev.filter((c) => c !== constraint))}
+                      className="grid size-4 place-items-center rounded-full hover:bg-primary/15"
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
             <textarea
               ref={textareaRef}
               data-component-id="inline-generation-input"
@@ -710,11 +732,13 @@ export function InlineGenerationInput({
                   type="button"
                   title="Add a random creative constraint"
                   aria-label="Add a random creative constraint"
-                  disabled={isGenerating}
+                  disabled={isGenerating || constraints.length >= 4}
                   onClick={() => {
-                    const constraint = CONSTRAINT_ROULETTE[Math.floor(Math.random() * CONSTRAINT_ROULETTE.length)]
-                    setInput((prev) => (prev.trim() ? `${prev.trim()}\n\nConstraint: ${constraint}` : `Constraint: ${constraint}`))
-                    requestAnimationFrame(() => textareaRef.current?.focus())
+                    setConstraints((prev) => {
+                      const pool = CONSTRAINT_ROULETTE.filter((c) => !prev.includes(c))
+                      if (pool.length === 0) return prev
+                      return [...prev, pool[Math.floor(Math.random() * pool.length)]]
+                    })
                   }}
                   className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground disabled:opacity-40"
                 >
@@ -747,7 +771,7 @@ export function InlineGenerationInput({
                 size="sm"
                 className="h-7 text-xs gap-1.5 rounded-lg font-medium"
                 onClick={handleGenerate}
-                disabled={!input.trim() || attachments.isUploading}
+                disabled={(!input.trim() && constraints.length === 0) || attachments.isUploading}
                 data-component-id="inline-generation-submit"
               >
                 <PenLine className="size-3" />

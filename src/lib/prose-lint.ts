@@ -119,6 +119,37 @@ function countMatches(text: string, pattern: RegExp): number {
   return [...text.matchAll(re)].length
 }
 
+/** Text with quoted dialogue removed, so narration habits are not skewed. */
+function narrationOnly(text: string): string {
+  return text.replace(/["“][^"”]*["”]/g, ' ')
+}
+
+const FIRST_PERSON = /\b(I|me|my|mine|we|us|our|ours)\b/g
+const THIRD_PERSON = /\b(he|she|they|him|her|them|his|hers|their|theirs)\b/gi
+const PAST_MARKERS = /\b(was|were|had|said|walked|looked|felt|turned|knew|saw|took|went|came|thought)\b/gi
+const PRESENT_MARKERS = /\b(is|are|says|walks|looks|feels|turns|knows|sees|takes|goes|comes|thinks)\b/gi
+
+type Pov = 'first' | 'third' | 'mixed' | 'unknown'
+type Tense = 'past' | 'present' | 'mixed' | 'unknown'
+
+function dominantPov(text: string): Pov {
+  const narration = narrationOnly(text)
+  const first = countMatches(narration, FIRST_PERSON)
+  const third = countMatches(narration, THIRD_PERSON)
+  if (first + third < 5) return 'unknown'
+  if (first > 0 && third > 0 && Math.max(first, third) / Math.min(first, third) < 1.5) return 'mixed'
+  return first > third ? 'first' : 'third'
+}
+
+function dominantTense(text: string): Tense {
+  const narration = narrationOnly(text)
+  const past = countMatches(narration, PAST_MARKERS)
+  const present = countMatches(narration, PRESENT_MARKERS)
+  if (past + present < 5) return 'unknown'
+  if (past > 0 && present > 0 && Math.max(past, present) / Math.min(past, present) < 1.5) return 'mixed'
+  return past > present ? 'past' : 'present'
+}
+
 // ── Lint ─────────────────────────────────────────────────────────────
 
 export function lintProse(passages: ProseLintPassage[], opts: ProseLintOptions = {}): ProseLintResult {
@@ -213,6 +244,44 @@ export function lintProse(passages: ProseLintPassage[], opts: ProseLintOptions =
 
   const totalWords = byPassage.reduce((n, p) => n + p.words, 0)
   const totalSentences = byPassage.reduce((n, p) => n + p.sentences, 0)
+
+  // Story-level POV and tense: each passage should follow the book's
+  // dominant narration. Flag passages that strongly flip it.
+  const allText = passages.map((p) => p.content).join('\n\n')
+  const storyPov = dominantPov(allText)
+  const storyTense = dominantTense(allText)
+  if (storyPov === 'first' || storyPov === 'third') {
+    for (const passage of passages) {
+      if (words(passage.content).length < 100) continue
+      const passagePov = dominantPov(passage.content)
+      if (passagePov !== 'unknown' && passagePov !== 'mixed' && passagePov !== storyPov) {
+        issues.push({
+          rule: 'pov',
+          label: 'Point of view',
+          message: `This passage reads as ${passagePov} person, but the story is mostly ${storyPov} person.`,
+          passageId: passage.id,
+          passageName: passage.name,
+          excerpt: passage.content.trim().slice(0, 80),
+        })
+      }
+    }
+  }
+  if (storyTense === 'past' || storyTense === 'present') {
+    for (const passage of passages) {
+      if (words(passage.content).length < 100) continue
+      const passageTense = dominantTense(passage.content)
+      if (passageTense !== 'unknown' && passageTense !== 'mixed' && passageTense !== storyTense) {
+        issues.push({
+          rule: 'tense',
+          label: 'Tense',
+          message: `This passage reads as ${passageTense} tense, but the story is mostly ${storyTense} tense.`,
+          passageId: passage.id,
+          passageName: passage.name,
+          excerpt: passage.content.trim().slice(0, 80),
+        })
+      }
+    }
+  }
 
   return {
     issues,

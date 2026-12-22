@@ -21,12 +21,3 @@ export async function getMacroVars(dataDir: string, overrides?: Partial<MacroVar
     userDescription: description,
   }
 }
-
-export async function expandMessagesMacros<T extends { content: string }>(
-  messages: T[],
-  dataDir: string,
-  overrides?: Partial<MacroVars>,
-): Promise<T[]> {
-  const vars = await getMacroVars(dataDir, overrides)
-  return messages.map((msg) => ({ ...msg, content: expandMacros(msg.content, vars) }))
-}

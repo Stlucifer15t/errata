@@ -1,6 +1,7 @@
 import { getStory, listFragments, getFragment, migrateStoryToSummaryFragments } from '../fragments/storage'
 import { listGlobalFragments } from '../fragments/global-fragments'
-import { expandMessagesMacros, type MacroVars } from './macros'
+import { expandMacros, injectPersonaNote } from '@/lib/macros'
+import { getMacroVars, type MacroVars } from './macros'
 import { registry } from '../fragments/registry'
 import { instructionRegistry } from '../instructions'
 import { styleRulesSuffix } from './instruction-texts'
@@ -883,7 +884,14 @@ export async function expandMessagesFragmentTags(
       content: await expandFragmentTags(msg.content, dataDir, storyId),
     })),
   )
-  return expandMessagesMacros(expanded, dataDir, macroOverrides)
+  const vars = await getMacroVars(dataDir, macroOverrides)
+  const withMacros = expanded.map((msg) => ({
+    ...msg,
+    content: expandMacros(msg.content, vars),
+  }))
+  // The description reaches the model even when no {{user_description}} macro
+  // was written: it rides along with the system prompt.
+  return injectPersonaNote(withMacros, vars)
 }
 
 /**
